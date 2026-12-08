@@ -1,0 +1,605 @@
+import { MAP_POINTS, MAP_SIZE } from "./map-points.js";
+import {
+  checkMarkets, checkSiteStats, contactHref, parseDay, partnerLink, partnerLive, sessionId, statsConfig, tierOf, withCampaign,
+} from "./rules.js";
+
+const LANGS = ["en", "pl", "es", "pt"];
+const HTML_LANG = { en: "en", pl: "pl", es: "es", pt: "pt-BR" };
+const STORAGE_KEY = "em-lang";
+const SVG_NS = "http://www.w3.org/2000/svg";
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const params = new URLSearchParams(window.location.search);
+
+const state = {
+  lang: "en",
+  dict: {},
+  stats: null,
+  markets: null,
+  config: null,
+  // Only the private preview build sets config.preview; the public site never shows drafts.
+  preview: false,
+  counted: false,
+};
+
+// Inbound campaign tag (e.g. utm_campaign from an e-mail), passed on to ShadowBridge and B2B links.
+const INBOUND_CAMPAIGN = /^[a-z0-9_-]{1,40}$/.test(params.get("utm_campaign") || "") ? params.get("utm_campaign") : null;
+
+async function getJson(path) {
+  const response = await fetch(path, {
+    cache: "no-cache",
+    credentials: "same-origin",
+    mode: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return response.json();
+}
+
+const t = (key, fallback = "") => (typeof state.dict[key] === "string" ? state.dict[key] : fallback);
+
+// Renders translator-supplied strings that may contain only <em> and <br>.
+function setRich(element, value) {
+  const nodes = [];
+  for (const part of value.split(/(<em>.*?<\/em>|<br\s*\/?>)/)) {
+    if (!part) continue;
+    if (/^<br/.test(part)) nodes.push(document.createElement("br"));
+    else if (part.startsWith("<em>")) {
+      const em = document.createElement("em");
+      em.textContent = part.slice(4, -5);
+      nodes.push(em);
+    } else nodes.push(document.createTextNode(part));
+  }
+  element.replaceChildren(...nodes);
+}
+
+function applyTranslations() {
+  document.documentElement.lang = HTML_LANG[state.lang];
+  for (const element of document.querySelectorAll("[data-i18n]")) {
+    const value = t(element.dataset.i18n);
+    if (value) element.textContent = value;
+  }
+  for (const element of document.querySelectorAll("[data-i18n-rich]")) {
+    const value = t(element.dataset.i18nRich);
+    if (value) setRich(element, value);
+  }
+  for (const element of document.querySelectorAll("[data-i18n-attr]")) {
+    for (const pair of element.dataset.i18nAttr.split(";")) {
+      const [attribute, key] = pair.split(":");
+      const value = t(key);
+      if (attribute && value) element.setAttribute(attribute, value);
+    }
+  }
+  for (const button of document.querySelectorAll("[data-lang]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.lang === state.lang));
+  }
+}
+
+async function setLanguage(lang, { persist = true } = {}) {
+  const next = LANGS.includes(lang) ? lang : "en";
+  try {
+    state.dict = await getJson(`assets/i18n/${next}.json`);
+    state.lang = next;
+  } catch {
+    if (next !== "en") return setLanguage("en", { persist });
+    state.dict = {};
+    state.lang = "en";
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEY, state.lang);
+    } catch {
+      // Storage may be disabled; the language still applies to this page view.
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (state.lang === "en") url.searchParams.delete("lang");
+      else url.searchParams.set("lang", state.lang);
+      history.replaceState(null, "", url);
+    } catch {
+      // Sandboxed embeds may refuse URL updates; the language still applies.
+    }
+  }
+  applyTranslations();
+  renderStats();
+  renderContacts();
+  renderPartners();
+}
+
+function initialLanguage() {
+  const requested = params.get("lang");
+  if (LANGS.includes(requested)) return requested;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (LANGS.includes(stored)) return stored;
+  } catch {
+    // ignore
+  }
+  return "en"; // OWNER decision: English is the default language.
+}
+
+// ---- Statistics ----------------------------------------------------------
+
+const numberFormat = () => new Intl.NumberFormat(HTML_LANG[state.lang]);
+
+function countUp(element, target) {
+  if (reduceMotion || state.counted) {
+    element.textContent = numberFormat().format(target);
+    return;
+  }
+  const start = performance.now();
+  const duration = 1400;
+  const step = (now) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - (1 - progress) ** 3;
+    // Format every frame so a language switch during the animation ends in the right locale.
+    element.textContent = numberFormat().format(Math.round(target * eased));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function regionName(iso, fallback) {
+  try {
+    return new Intl.DisplayNames([HTML_LANG[state.lang]], { type: "region" }).of(iso) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function renderStats() {
+  const body = document.querySelector("[data-stats]");
+  const unavailable = document.querySelector("[data-stats-unavailable]");
+  const stats = state.stats;
+  renderMap(); // the map also works from the market tiers alone
+  if (!stats) {
+    body.hidden = true;
+    unavailable.hidden = false;
+    return;
+  }
+  unavailable.hidden = true;
+  body.hidden = false;
+
+  const format = numberFormat();
+  for (const element of body.querySelectorAll("[data-metric]")) {
+    const value = stats[element.dataset.metric];
+    if (Number.isSafeInteger(value)) element.textContent = format.format(value);
+  }
+  body.querySelector("[data-opportunities]").hidden = !Number.isSafeInteger(stats.opportunities);
+
+  const markets = body.querySelector('[data-breakdown="countries"]');
+  markets.replaceChildren(...stats.breakdowns.countries.map(([label, count]) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    const value = document.createElement("span");
+    const iso = MAP_POINTS[label]?.[2];
+    name.textContent = iso ? regionName(iso, label) : label;
+    value.textContent = format.format(count);
+    item.append(name, value);
+    return item;
+  }));
+
+  const industries = body.querySelector('[data-breakdown="industries"]');
+  industries.replaceChildren(...stats.breakdowns.industries.map(([label]) => {
+    const item = document.createElement("li");
+    item.textContent = t(`industry.${label}`, label);
+    return item;
+  }));
+
+  const time = body.querySelector("[data-stats-date]");
+  const date = parseDay(stats.asOf);
+  time.dateTime = stats.asOf;
+  time.textContent = new Intl.DateTimeFormat(HTML_LANG[state.lang], { dateStyle: "long", timeZone: "UTC" }).format(date);
+}
+
+function observeCounters() {
+  const body = document.querySelector("[data-stats]");
+  const start = () => {
+    for (const element of body.querySelectorAll("[data-metric]")) {
+      const value = state.stats?.[element.dataset.metric];
+      if (Number.isSafeInteger(value)) countUp(element, value);
+    }
+    state.counted = true;
+  };
+  if (!("IntersectionObserver" in window)) return start();
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      observer.disconnect();
+      start();
+    }
+  }, { threshold: 0.25 });
+  observer.observe(body);
+}
+
+// ---- Map -----------------------------------------------------------------
+
+function svg(name, attributes) {
+  const element = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+  return element;
+}
+
+// Regions of the map markets (ISO 3166-1 alpha-2). Arcs join each market to the strongest market of its
+// region, and the regional hubs to each other: a network drawn from the approved aggregates only.
+const REGION = {
+  US: "na", CA: "na",
+  MX: "latam", CO: "latam", PE: "latam", CL: "latam", AR: "latam", BR: "latam", PA: "latam",
+  GB: "europe", IE: "europe", FR: "europe", DE: "europe", NL: "europe", BE: "europe", CH: "europe", AT: "europe", IT: "europe",
+  ES: "europe", PT: "europe", PL: "europe", NO: "europe", SE: "europe", DK: "europe", FI: "europe", CZ: "europe", RO: "europe", GR: "europe",
+  TR: "mideast", IL: "mideast", AE: "mideast", SA: "mideast", QA: "mideast",
+  EG: "africa", MA: "africa", NG: "africa", KE: "africa", ZA: "africa",
+  IN: "southasia", PK: "southasia",
+  SG: "apac", MY: "apac", ID: "apac", TH: "apac", VN: "apac", PH: "apac", CN: "apac", HK: "apac", JP: "apac", KR: "apac", AU: "apac", NZ: "apac",
+};
+const TRUNKS = [["na", "europe"], ["latam", "europe"], ["na", "latam"], ["latam", "africa"], ["europe", "africa"],
+  ["europe", "mideast"], ["europe", "southasia"], ["mideast", "southasia"], ["africa", "mideast"], ["southasia", "apac"], ["mideast", "apac"]];
+
+function mapNodes() {
+  const byLabel = new Map();
+  for (const [label, tier] of state.markets?.markets || []) {
+    if (MAP_POINTS[label]) byLabel.set(MAP_POINTS[label][2], { label, tier, count: null });
+  }
+  for (const [label, count] of state.stats?.breakdowns.countries || []) {
+    if (MAP_POINTS[label]) byLabel.set(MAP_POINTS[label][2], { label, tier: tierOf(count), count });
+  }
+  return [...byLabel.values()].map((node) => ({ ...node, x: MAP_POINTS[node.label][0], y: MAP_POINTS[node.label][1],
+    iso: MAP_POINTS[node.label][2], region: REGION[MAP_POINTS[node.label][2]] })).filter((node) => node.region);
+}
+
+function arcPath(from, to, lift) {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const cx = (from.x + to.x) / 2;
+  const cy = (from.y + to.y) / 2 - Math.min(150, distance * lift);
+  return `M${from.x} ${from.y}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${to.x} ${to.y}`;
+}
+
+function renderMap() {
+  const overlay = document.querySelector("[data-map]");
+  if (!overlay) return;
+  overlay.setAttribute("viewBox", `0 0 ${MAP_SIZE[0]} ${MAP_SIZE[1]}`);
+  const nodes = mapNodes();
+  if (!nodes.length) {
+    overlay.replaceChildren();
+    return;
+  }
+  const format = numberFormat();
+  const strongest = (a, b) => (b.tier - a.tier) || ((b.count || 0) - (a.count || 0)) || a.label.localeCompare(b.label);
+  const hubs = {};
+  for (const node of [...nodes].sort(strongest)) hubs[node.region] ??= node;
+  const defs = svg("defs", {});
+  const gradient = svg("linearGradient", { id: "arc-gold", gradientUnits: "userSpaceOnUse", x1: 0, y1: 0, x2: MAP_SIZE[0], y2: 0 });
+  for (const [offset, color] of [[0, "#f6ead0"], [0.5, "#d8b880"], [1, "#f6ead0"]]) gradient.append(svg("stop", { offset, "stop-color": color }));
+  defs.append(gradient);
+  const arcs = svg("g", { class: "arcs" });
+  for (const [a, b] of TRUNKS) {
+    if (!hubs[a] || !hubs[b]) continue;
+    arcs.append(svg("path", { d: arcPath(hubs[a], hubs[b], 0.3), pathLength: 100, class: `arc arc-trunk tier-${Math.min(hubs[a].tier, hubs[b].tier)}` }));
+  }
+  // Each market joins the nearest stronger market of its region, so every region forms a tree around its hub.
+  const ranked = [...nodes].sort(strongest);
+  ranked.forEach((node, index) => {
+    if (hubs[node.region] === node) return;
+    const stronger = ranked.slice(0, index).filter((other) => other.region === node.region);
+    const target = stronger.reduce((best, other) =>
+      (Math.hypot(other.x - node.x, other.y - node.y) < Math.hypot(best.x - node.x, best.y - node.y) ? other : best));
+    arcs.append(svg("path", { d: arcPath(node, target, 0.22), pathLength: 100, class: `arc arc-spoke tier-${node.tier}` }));
+  });
+  const points = svg("g", { class: "nodes" });
+  for (const node of [...nodes].sort((a, b) => a.tier - b.tier)) {
+    const radius = 1.6 + node.tier * 1.15;
+    const group = svg("g", { class: `node tier-${node.tier}${hubs[node.region] === node ? " hub" : ""}`, transform: `translate(${node.x} ${node.y})` });
+    const title = svg("title", {});
+    title.textContent = regionName(node.iso, node.label) + (node.count ? ` · ${format.format(node.count)}` : "");
+    group.append(title, svg("circle", { r: radius * 2.6, class: "halo" }), svg("circle", { r: radius, class: "dot" }));
+    points.append(group);
+  }
+  overlay.replaceChildren(defs, arcs, points);
+}
+
+// ---- Contacts and partners -----------------------------------------------
+
+function renderContacts() {
+  const contacts = state.config?.contacts || {};
+  for (const link of document.querySelectorAll("[data-contact]")) {
+    const channel = link.dataset.contact;
+    let href = contactHref(channel, contacts[channel]);
+    if (href && (channel === "shadowbridge" || channel === "b2b")) href = withCampaign(href, state.config.campaign, INBOUND_CAMPAIGN);
+    const detail = link.querySelector("[data-contact-detail]");
+    if (href) {
+      link.href = href;
+      link.removeAttribute("aria-disabled");
+      link.classList.remove("is-inactive");
+      if (href.startsWith("https:")) {
+        link.target = "_blank";
+        link.rel = "noopener";
+      }
+      if (detail) detail.textContent = channel === "email" ? contacts.email.address : new URL(href).hostname;
+    } else {
+      link.removeAttribute("href");
+      link.removeAttribute("target");
+      link.setAttribute("aria-disabled", "true");
+      link.classList.add("is-inactive");
+      if (detail) detail.textContent = t("contact.soon", "Available soon");
+    }
+  }
+  renderSession();
+}
+
+// Session has no web link: the button copies the configured Session ID.
+let sessionTimer = 0;
+function renderSession() {
+  const button = document.querySelector("[data-session]");
+  if (!button) return;
+  const id = sessionId(state.config?.contacts?.session);
+  const detail = button.querySelector("[data-contact-detail]");
+  button.dataset.sessionId = id || "";
+  if (id) {
+    button.removeAttribute("aria-disabled");
+    button.classList.remove("is-inactive");
+    button.setAttribute("aria-label", `Session. ${t("contact.session_copy", "Copy Session ID")}: ${id}`);
+    if (detail) detail.textContent = `${id.slice(0, 8)}…${id.slice(-6)}`;
+  } else {
+    button.setAttribute("aria-disabled", "true");
+    button.classList.add("is-inactive");
+    button.removeAttribute("aria-label");
+    if (detail) detail.textContent = t("contact.soon", "Available soon");
+  }
+}
+
+function initSession() {
+  const button = document.querySelector("[data-session]");
+  if (!button) return;
+  button.addEventListener("click", async () => {
+    const id = button.dataset.sessionId;
+    if (!id) return;
+    const detail = button.querySelector("[data-contact-detail]");
+    try {
+      await navigator.clipboard.writeText(id);
+      if (detail) detail.textContent = t("contact.session_copied", "Session ID copied");
+    } catch {
+      // Clipboard unavailable: show the full ID so it can be copied by hand.
+      if (detail) detail.textContent = id;
+      return;
+    }
+    clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(renderSession, 2500);
+  });
+}
+
+// One promotion block per partner. Shown only when the OWNER-approved promotion has at least one
+// live product link; the private preview build shows drafts with final labels and inactive buttons.
+function renderPartners() {
+  const section = document.querySelector("[data-partners]");
+  const list = section.querySelector("[data-partner-list]");
+  const partners = Array.isArray(state.config?.partners) ? state.config.partners : [];
+  const blocks = [];
+  for (const partner of partners) {
+    const copy = partner.copy?.[state.lang] || partner.copy?.en;
+    const products = (Array.isArray(partner.products) ? partner.products : []).filter((id) => copy?.[id]);
+    const links = Object.fromEntries(products.map((id) => [id, partnerLink(partner, id, "site")]));
+    const live = partnerLive(partner) && Object.values(links).some(Boolean);
+    if (!copy || !products.length || (!live && !state.preview)) continue;
+    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0));
+  }
+  list.replaceChildren(...blocks);
+  const visible = blocks.length > 0;
+  section.hidden = !visible;
+  section.querySelector("[data-preview-banner]").hidden = !(visible && state.preview);
+  document.querySelector("[data-partners-link]").hidden = !visible;
+  observeImpressions(list);
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// The partner's official logo, only as supplied (a file under assets/partners/), never redrawn or recoloured.
+function partnerLogo(partner) {
+  const logo = partner.brandAssets?.logo;
+  if (!logo || !/^assets\/partners\/[a-z0-9-]+\.(svg|png|webp)$/.test(logo.src || "") ||
+    !Number.isInteger(logo.width) || !Number.isInteger(logo.height) || typeof logo.alt !== "string") return null;
+  const img = document.createElement("img");
+  Object.assign(img, { src: logo.src, width: logo.width, height: logo.height, alt: logo.alt, className: "partner-logo", decoding: "async" });
+  return img;
+}
+
+function promotionBlock(partner, copy, products, links, first) {
+  const block = el("article", "promo");
+  block.dataset.partner = partner.id;
+  const head = el("header", "promo-head");
+  head.append(el("p", "ad-label", copy.label));
+  const logo = partnerLogo(partner);
+  if (logo) head.append(logo);
+  else if (state.preview) head.append(el("p", "logo-slot", t("partners.logo_slot", "Official logo supplied by the partner")));
+  const title = el("h2", "promo-title");
+  if (first) title.id = "partners-title";
+  setRich(title, copy.title || "");
+  head.append(title, el("p", "promo-lead", copy.lead));
+  const benefits = el("ul", "promo-benefits");
+  for (const benefit of Array.isArray(copy.benefits) ? copy.benefits : []) {
+    const item = el("li");
+    item.append(el("h3", "", benefit.title), el("p", "", benefit.text));
+    benefits.append(item);
+  }
+  const cards = el("div", "promo-products");
+  for (const id of products) {
+    const product = copy[id];
+    const href = links[id];
+    const card = el("section", "product-card");
+    card.dataset.product = id;
+    card.setAttribute("aria-label", product.title);
+    card.append(el("p", "card-tag", product.tag), el("h3", "", product.title), el("p", "product-text", product.text));
+    const points = el("ul", "ticks");
+    for (const point of Array.isArray(product.points) ? product.points : []) points.append(el("li", "", point));
+    const button = el("a", "button button-primary");
+    button.append(el("span", "", product.cta));
+    button.dataset.track = "partner-click";
+    if (href) {
+      button.href = href;
+      button.target = "_blank";
+      button.rel = "noopener sponsored";
+      button.setAttribute("aria-label", `${product.cta} (${t("partners.newtab", "opens in a new tab")})`);
+    } else {
+      button.setAttribute("aria-disabled", "true");
+      button.classList.add("is-inactive");
+      button.addEventListener("click", (event) => event.preventDefault());
+    }
+    card.append(points, button);
+    if (!href) card.append(el("p", "pending-note", t("partners.pending", "Link pending approval")));
+    cards.append(card);
+  }
+  block.append(head, benefits, cards, el("p", "fine-print promo-disclosure", copy.disclosure));
+  return block;
+}
+
+// ---- Statistics (existing self-hosted Umami, only after the visitor allows it) ----
+
+const STATS_KEY = "em-stats";
+const analytics = { config: null, on: false, queue: [], seen: new Set(), observer: null };
+
+function track(name, data) {
+  if (!analytics.on) return;
+  const payload = { ...data, lang: state.lang };
+  if (typeof window.umami?.track === "function") window.umami.track(name, payload);
+  else if (analytics.queue.length < 50) analytics.queue.push([name, payload]);
+}
+
+function loadTracker() {
+  if (analytics.on || !analytics.config) return;
+  analytics.on = true;
+  const script = document.createElement("script");
+  script.defer = true;
+  script.src = analytics.config.src;
+  script.dataset.websiteId = analytics.config.websiteId;
+  if (analytics.config.domains.length) script.dataset.domains = analytics.config.domains.join(",");
+  script.dataset.doNotTrack = "true";
+  script.addEventListener("load", () => {
+    for (const [name, data] of analytics.queue.splice(0)) window.umami?.track?.(name, data);
+  });
+  document.head.append(script);
+  observeImpressions(document.querySelector("[data-partner-list]"));
+}
+
+function storedChoice() {
+  try {
+    return localStorage.getItem(STATS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setChoice(choice) {
+  try {
+    localStorage.setItem(STATS_KEY, choice);
+  } catch {
+    // Without storage the choice applies to this page view only.
+  }
+  document.querySelector("[data-consent]").hidden = true;
+  if (choice === "yes") loadTracker();
+  else if (analytics.on) window.location.reload(); // stop counting at once after a withdrawal
+}
+
+function initStats() {
+  analytics.config = statsConfig(state.config);
+  const footer = document.querySelector("[data-footer-privacy]");
+  const settings = document.querySelector("[data-consent-open]");
+  if (!analytics.config) return;
+  footer.dataset.i18n = "footer.privacy_stats";
+  footer.textContent = t("footer.privacy_stats", footer.textContent);
+  settings.hidden = false;
+  const bar = document.querySelector("[data-consent]");
+  for (const button of bar.querySelectorAll("[data-consent-choice]")) {
+    button.addEventListener("click", () => setChoice(button.dataset.consentChoice));
+  }
+  settings.addEventListener("click", () => {
+    bar.hidden = false;
+    bar.querySelector("[data-consent-choice]").focus();
+  });
+  const choice = storedChoice();
+  if (choice === "yes") loadTracker();
+  else if (choice !== "no") bar.hidden = false;
+}
+
+// Counts each live product card once per page view when half of it is on screen.
+function observeImpressions(list) {
+  if (!analytics.on || !list || !("IntersectionObserver" in window)) return;
+  analytics.observer?.disconnect();
+  analytics.observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const card = entry.target;
+      const key = `${card.closest("[data-partner]").dataset.partner}:${card.dataset.product}`;
+      if (analytics.seen.has(key)) continue;
+      analytics.seen.add(key);
+      track("partner-impression", { partner: key.split(":")[0], product: card.dataset.product, placement: "entremundos" });
+    }
+  }, { threshold: 0.5 });
+  for (const card of list.querySelectorAll(".product-card")) {
+    if (card.querySelector("a[href]")) analytics.observer.observe(card);
+  }
+}
+
+function initClickTracking() {
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    if (!link) return;
+    if (link.dataset.track === "partner-click") {
+      const card = link.closest("[data-product]");
+      track("partner-click", { partner: link.closest("[data-partner]").dataset.partner, product: card.dataset.product, placement: "entremundos" });
+    } else if (link.dataset.contact) {
+      track("outbound-click", { target: link.dataset.contact, placement: link.closest("section[id]")?.id || "page" });
+    }
+  });
+}
+
+// ---- Navigation ----------------------------------------------------------
+
+function initNavigation() {
+  const header = document.querySelector("[data-header]");
+  const toggle = document.querySelector("[data-menu-toggle]");
+  const close = () => {
+    header.dataset.open = "false";
+    toggle.setAttribute("aria-expanded", "false");
+  };
+  toggle.addEventListener("click", () => {
+    const open = header.dataset.open !== "true";
+    header.dataset.open = String(open);
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+  for (const link of document.querySelectorAll(".site-nav a")) link.addEventListener("click", close);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
+  for (const button of document.querySelectorAll("[data-lang]")) {
+    button.addEventListener("click", () => setLanguage(button.dataset.lang));
+  }
+  for (const link of document.querySelectorAll('a[aria-disabled="true"]')) {
+    link.addEventListener("click", (event) => {
+      if (link.getAttribute("aria-disabled") === "true") event.preventDefault();
+    });
+  }
+  const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 24);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  document.querySelector("[data-year]").textContent = String(new Date().getFullYear());
+}
+
+async function init() {
+  initNavigation();
+  initSession();
+  const [config, stats, markets] = await Promise.allSettled([getJson("config/site.json"), getJson("data/stats.json"), getJson("data/markets.json")]);
+  state.config = config.status === "fulfilled" && config.value?.schemaVersion === 1 ? config.value : null;
+  state.preview = state.config?.preview === true;
+  state.stats = stats.status === "fulfilled" && !checkSiteStats(stats.value) ? stats.value : null;
+  state.markets = markets.status === "fulfilled" && !checkMarkets(markets.value) ? markets.value : null;
+  await setLanguage(initialLanguage(), { persist: params.has("lang") });
+  initStats();
+  initClickTracking();
+  if (state.stats) observeCounters();
+  document.documentElement.classList.add("is-ready");
+}
+
+init();

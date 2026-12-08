@@ -1,0 +1,12 @@
+{
+  "name": "entremundos-site",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node tools/publish-check.mjs"
+  }
+}

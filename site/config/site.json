@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "contacts": {
+    "whatsapp": {
+      "enabled": false,
+      "url": ""
+    },
+    "session": {
+      "enabled": false,
+      "id": ""
+    },
+    "email": {
+      "enabled": true,
+      "address": "business@entremundos.my"
+    },
+    "shadowbridge": {
+      "enabled": true,
+      "url": "https://shadow-bridge.eu/"
+    },
+    "b2b": {
+      "enabled": true,
+      "url": "https://b2b.shadow-bridge.eu/"
+    }
+  },
+  "campaign": {
+    "utm_source": "entremundos",
+    "utm_medium": "referral"
+  },
+  "partners": [],
+  "analytics": {
+    "umami": {
+      "enabled": false,
+      "src": "https://stats.shadow-bridge.eu/sb-stats.js",
+      "websiteId": "",
+      "domains": [
+        "entremundos.my",
+        "www.entremundos.my"
+      ]
+    }
+  }
+}

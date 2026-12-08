@@ -1,0 +1,64 @@
+# Publishes the static site/ folder to GitHub Pages (custom domain entremundos.my,
+# set in Settings > Pages, source "GitHub Actions"). Runs only in the public copy
+# Thomas-Thor/entremundos-site, which publish-sync.yml writes from the private source.
+#
+# Runs on pushes to the default branch that change the site, on demand, and after
+# each statistics refresh (called from stats-sync.yml, because commits pushed with
+# GITHUB_TOKEN do not start other workflows). Unit tests gate every deployment.
+# GitHub-hosted runners only: no ShadowBridge server, no self-hosted runner, no secrets.
+name: Pages
+
+on:
+  push:
+    paths:
+      - "site/**"
+      - "tools/publish-check.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.repository == 'Thomas-Thor/entremundos-site' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      # The private source repository runs the full test suite; the published copy keeps only the checks below.
+      - name: Unit tests
+        if: hashFiles('tests/unit/*.test.mjs') != ''
+        run: npm test
+      # Confidentiality scan of site/, config and statistics, and an MX check while the
+      # e-mail button is on: the site never publishes a contact address that cannot receive mail.
+      - name: Pre-publication check
+        run: node tools/publish-check.mjs
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
