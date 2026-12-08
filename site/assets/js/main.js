@@ -21,8 +21,6 @@ const state = {
   counted: false,
 };
 
-// Inbound campaign tag (e.g. utm_campaign from an e-mail), passed on to ShadowBridge and B2B links.
-const INBOUND_CAMPAIGN = /^[a-z0-9_-]{1,40}$/.test(params.get("utm_campaign") || "") ? params.get("utm_campaign") : null;
 
 async function getJson(path) {
   const response = await fetch(path, {
@@ -303,7 +301,10 @@ function renderContacts() {
   for (const link of document.querySelectorAll("[data-contact]")) {
     const channel = link.dataset.contact;
     let href = contactHref(channel, contacts[channel]);
-    if (href && (channel === "shadowbridge" || channel === "b2b")) href = withCampaign(href, state.config.campaign, INBOUND_CAMPAIGN);
+    if (href && (channel === "shadowbridge" || channel === "b2b")) {
+      const campaign = channel === "b2b" ? { ...state.config.campaign, utm_campaign: "market-intro" } : state.config.campaign;
+      href = withCampaign(href, campaign);
+    }
     const detail = link.querySelector("[data-contact-detail]");
     if (href) {
       link.href = href;
@@ -440,7 +441,7 @@ function promotionBlock(partner, copy, products, links, first) {
     if (href) {
       button.href = href;
       button.target = "_blank";
-      button.rel = "noopener sponsored";
+      button.rel = "noopener noreferrer sponsored";
       button.setAttribute("aria-label", `${product.cta} (${t("partners.newtab", "opens in a new tab")})`);
     } else {
       button.setAttribute("aria-disabled", "true");
@@ -458,7 +459,7 @@ function promotionBlock(partner, copy, products, links, first) {
 // ---- Statistics (existing self-hosted Umami, only after the visitor allows it) ----
 
 const STATS_KEY = "em-stats";
-const analytics = { config: null, on: false, queue: [], seen: new Set(), observer: null };
+const analytics = { config: null, on: false, queue: [], seen: new Set(), observer: null, script: null };
 
 function track(name, data) {
   if (!analytics.on) return;
@@ -476,6 +477,10 @@ function loadTracker() {
   script.dataset.websiteId = analytics.config.websiteId;
   if (analytics.config.domains.length) script.dataset.domains = analytics.config.domains.join(",");
   script.dataset.doNotTrack = "true";
+  script.dataset.sbConsent = "yes";
+  if (state.config.analytics.umami.approvedPaid === true) script.dataset.approvedPaid = "yes";
+  if (state.config.analytics.umami.approvedAffiliate === true) script.dataset.approvedAffiliate = "yes";
+  analytics.script = script;
   script.addEventListener("load", () => {
     for (const [name, data] of analytics.queue.splice(0)) window.umami?.track?.(name, data);
   });
@@ -499,14 +504,20 @@ function setChoice(choice) {
   }
   document.querySelector("[data-consent]").hidden = true;
   if (choice === "yes") loadTracker();
-  else if (analytics.on) window.location.reload(); // stop counting at once after a withdrawal
+  else if (analytics.on) {
+    analytics.on = false;
+    if (analytics.script) analytics.script.dataset.sbConsent = "no";
+    analytics.queue.length = 0;
+    analytics.observer?.disconnect();
+    window.location.reload();
+  }
 }
 
 function initStats() {
   analytics.config = statsConfig(state.config);
   const footer = document.querySelector("[data-footer-privacy]");
   const settings = document.querySelector("[data-consent-open]");
-  if (!analytics.config) return;
+  if (!analytics.config || navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
   footer.dataset.i18n = "footer.privacy_stats";
   footer.textContent = t("footer.privacy_stats", footer.textContent);
   settings.hidden = false;
