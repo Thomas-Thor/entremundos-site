@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkMarkets, checkSiteStats, contactHref, partnerLink, partnerLive, statsConfig } from "../site/assets/js/rules.js";
+import { checkMarkets, checkSiteStats, contactHref, partnerLink, partnerLive, promoCopyProblem, statsConfig } from "../site/assets/js/rules.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -95,6 +95,10 @@ export function checkConfig(config) {
     const products = Array.isArray(partner.products) ? partner.products : [];
     if (!partnerLive(partner) || !products.some((id) => partnerLink(partner, id, "site"))) {
       problems.push(`partner ${partner.id} is in the public config without OWNER approval and an approved link`);
+    }
+    for (const [lang, copy] of Object.entries(partner.copy || {})) {
+      const fee = promoCopyProblem(copy, products);
+      if (fee) problems.push(`partner ${partner.id} ${lang} copy mentions fees or terms: "${fee}"`);
     }
   }
   if (config.preview === true) problems.push("config.preview must never be published");

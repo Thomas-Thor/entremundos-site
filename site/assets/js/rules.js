@@ -185,6 +185,16 @@ export function partnerLive(partner) {
     Array.isArray(partner.allowedHosts) && partner.allowedHosts.length > 0);
 }
 
+// Public promotion copy never mentions fees, commissions or cooperation terms.
+export const PROMO_TERMS = /\b(fees?|commissions?|compensat\w*|remunerat\w*|earn\w*|affiliate|revenue|referral bonus)\b/i;
+export function promoCopyProblem(copy, products = []) {
+  if (!copy || typeof copy !== "object") return null;
+  const texts = [copy.label, copy.title, copy.lead, copy.note, copy.disclosure, copy.b2b?.text, copy.b2b?.note, copy.email?.text, copy.email?.note,
+    ...(Array.isArray(copy.benefits) ? copy.benefits.flatMap((b) => [b?.title, b?.text]) : []),
+    ...products.flatMap((id) => [copy[id]?.tag, copy[id]?.title, copy[id]?.text, copy[id]?.cta, ...(Array.isArray(copy[id]?.points) ? copy[id].points : [])])];
+  return texts.find((text) => typeof text === "string" && PROMO_TERMS.test(text)) || null;
+}
+
 // The individual (affiliate) link of one product for one channel, used exactly as supplied
 // by the partner (never rewritten), or null while the partner or the link is not approved.
 export function partnerLink(partner, product, channel = "site") {

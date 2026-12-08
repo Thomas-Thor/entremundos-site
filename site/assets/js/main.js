@@ -291,8 +291,21 @@ function renderMap() {
     group.append(title, svg("circle", { r: radius * 2.6, class: "halo" }), svg("circle", { r: radius, class: "dot" }));
     points.append(group);
   }
-  overlay.replaceChildren(defs, arcs, points);
+  // Names of the key markets (only those present in the approved aggregates); hidden on narrow screens.
+  const labels = svg("g", { class: "map-labels" });
+  for (const node of nodes) {
+    const place = MAP_LABELS[node.iso];
+    if (!place) continue;
+    const text = svg("text", { x: node.x + place[0], y: node.y + place[1], "text-anchor": place[2], class: "map-label" });
+    text.textContent = regionName(node.iso, node.label);
+    labels.append(text);
+  }
+  overlay.replaceChildren(defs, arcs, points, labels);
 }
+
+// Key markets named on the map: [dx, dy, anchor] relative to the market point.
+const MAP_LABELS = { US: [-10, -8, "end"], MX: [-9, 4, "end"], CO: [-9, 6, "end"], BR: [10, 6, "start"], GB: [-10, -8, "end"],
+  ES: [-10, 12, "end"], AE: [-8, -10, "end"], IN: [10, 10, "start"], ZA: [10, 6, "start"], NG: [-9, 10, "end"] };
 
 // ---- Contacts and partners -----------------------------------------------
 
@@ -375,12 +388,14 @@ function renderPartners() {
   const partners = Array.isArray(state.config?.partners) ? state.config.partners : [];
   const blocks = [];
   for (const partner of partners) {
-    const copy = partner.copy?.[state.lang] || partner.copy?.en;
+    // A partner may publish in English only: its block is then shown in English on every language version.
+    const lang = partner.copy?.[state.lang] ? state.lang : "en";
+    const copy = partner.copy?.[lang];
     const products = (Array.isArray(partner.products) ? partner.products : []).filter((id) => copy?.[id]);
     const links = Object.fromEntries(products.map((id) => [id, partnerLink(partner, id, "site")]));
     const live = partnerLive(partner) && Object.values(links).some(Boolean);
     if (!copy || !products.length || (!live && !state.preview)) continue;
-    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0));
+    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0, lang));
   }
   list.replaceChildren(...blocks);
   const visible = blocks.length > 0;
@@ -407,35 +422,45 @@ function partnerLogo(partner) {
   return img;
 }
 
-function promotionBlock(partner, copy, products, links, first) {
+function promotionBlock(partner, copy, products, links, first, lang) {
   const block = el("article", "promo");
   block.dataset.partner = partner.id;
+  block.lang = lang === "pt" ? "pt-BR" : lang;
+  const frame = el("div", "promo-frame");
   const head = el("header", "promo-head");
   head.append(el("p", "ad-label", copy.label));
   const logo = partnerLogo(partner);
   if (logo) head.append(logo);
   else if (state.preview) head.append(el("p", "logo-slot", t("partners.logo_slot", "Official logo supplied by the partner")));
+  else head.append(el("p", "promo-brand", partner.brand)); // the name as plain text, never a redrawn logo
   const title = el("h2", "promo-title");
   if (first) title.id = "partners-title";
   setRich(title, copy.title || "");
   head.append(title, el("p", "promo-lead", copy.lead));
-  const benefits = el("ul", "promo-benefits");
-  for (const benefit of Array.isArray(copy.benefits) ? copy.benefits : []) {
-    const item = el("li");
-    item.append(el("h3", "", benefit.title), el("p", "", benefit.text));
-    benefits.append(item);
+  frame.append(head);
+  if (Array.isArray(copy.benefits) && copy.benefits.length) {
+    const benefits = el("ul", "promo-benefits");
+    for (const benefit of copy.benefits) {
+      const item = el("li");
+      item.append(el("h3", "", benefit.title), el("p", "", benefit.text));
+      benefits.append(item);
+    }
+    frame.append(benefits);
   }
   const cards = el("div", "promo-products");
-  for (const id of products) {
+  products.forEach((id, index) => {
     const product = copy[id];
     const href = links[id];
     const card = el("section", "product-card");
     card.dataset.product = id;
     card.setAttribute("aria-label", product.title);
     card.append(el("p", "card-tag", product.tag), el("h3", "", product.title), el("p", "product-text", product.text));
-    const points = el("ul", "ticks");
-    for (const point of Array.isArray(product.points) ? product.points : []) points.append(el("li", "", point));
-    const button = el("a", "button button-primary");
+    if (Array.isArray(product.points) && product.points.length) {
+      const points = el("ul", "ticks");
+      for (const point of product.points) points.append(el("li", "", point));
+      card.append(points);
+    }
+    const button = el("a", `button ${index === 0 ? "button-primary" : "button-gold-outline"}`);
     button.append(el("span", "", product.cta));
     button.dataset.track = "partner-click";
     if (href) {
@@ -448,11 +473,12 @@ function promotionBlock(partner, copy, products, links, first) {
       button.classList.add("is-inactive");
       button.addEventListener("click", (event) => event.preventDefault());
     }
-    card.append(points, button);
+    card.append(button);
     if (!href) card.append(el("p", "pending-note", t("partners.pending", "Link pending approval")));
     cards.append(card);
-  }
-  block.append(head, benefits, cards, el("p", "fine-print promo-disclosure", copy.disclosure));
+  });
+  frame.append(cards, el("p", "promo-note", copy.note || copy.disclosure || ""));
+  block.append(frame);
   return block;
 }
 
