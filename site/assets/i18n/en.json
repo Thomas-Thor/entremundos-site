@@ -8,7 +8,6 @@
  "nav.platforms": "Platforms",
  "nav.partners": "Services",
  "nav.contact": "Contact",
- "nav.language": "Language",
  "nav.menu": "Menu",
  "hero.eyebrow": "International business gateway",
  "hero.title": "Connecting business <em>between worlds.</em>",
@@ -59,7 +58,7 @@
  "process.s3.title": "Next step",
  "process.s3.text": "When there is a fit, we propose the next step: a marketplace listing, a relevant counterparty or individual intermediation.",
  "process.note": "No outcome is guaranteed. Each enquiry is reviewed on its merits.",
- "partners.preview": "Private preview: not published. Buttons stay inactive until the OWNER approves the materials and links.",
+ "partners.preview": "Private preview: not published. Buttons use demonstration links until the individual links are approved.",
  "partners.eyebrow": "Selected services",
  "contact.eyebrow": "Contact",
  "contact.title": "Start a <em>conversation.</em>",
@@ -91,5 +90,8 @@
  "hero.art_alt": "ShadowBridge: a globe crossed by a golden bridge and golden connection arcs between cities",
  "partners.logo_slot": "Official logo supplied by the partner",
  "partners.newtab": "opens in a new tab",
+ "partners.qr_hint": "Scan with your phone camera. The code opens exactly the same link as the button.",
+ "partners.qr_close": "Close",
+ "partners.qr_demo": "Preview: demonstration link. The approved individual link replaces it.",
  "hero.tagline": "We move what others fear to touch."
 }

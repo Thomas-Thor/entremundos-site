@@ -9,11 +9,6 @@
   <meta name="description" data-i18n-attr="content:meta.description" content="Entre Mundos connects companies, buyers, producers and investors across continents through ShadowBridge strategic intermediation and the ShadowBridge B2B Market." />
   <meta name="theme-color" content="#0c1320" />
   <link rel="canonical" href="https://entremundos.my/" />
-  <link rel="alternate" hreflang="en" href="https://entremundos.my/" />
-  <link rel="alternate" hreflang="pl" href="https://entremundos.my/?lang=pl" />
-  <link rel="alternate" hreflang="es" href="https://entremundos.my/?lang=es" />
-  <link rel="alternate" hreflang="pt" href="https://entremundos.my/?lang=pt" />
-  <link rel="alternate" hreflang="x-default" href="https://entremundos.my/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Entre Mundos" />
   <meta property="og:title" content="Entre Mundos | International business gateway" />
@@ -45,12 +40,6 @@
         <a href="#partners" data-i18n="nav.partners" data-partners-link hidden>Services</a>
         <a href="#contact" data-i18n="nav.contact">Contact</a>
       </nav>
-      <div class="lang-switch" role="group" aria-label="Language" data-i18n-attr="aria-label:nav.language">
-        <button type="button" data-lang="en" aria-pressed="true" lang="en" title="English">EN</button>
-        <button type="button" data-lang="pl" aria-pressed="false" lang="pl" title="Polski">PL</button>
-        <button type="button" data-lang="es" aria-pressed="false" lang="es" title="Español">ES</button>
-        <button type="button" data-lang="pt" aria-pressed="false" lang="pt-BR" title="Português">PT</button>
-      </div>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-toggle>
         <span class="visually-hidden" data-i18n="nav.menu">Menu</span>
         <span class="menu-bar" aria-hidden="true"></span>
@@ -222,11 +211,24 @@
 
     <section class="section partners" id="partners" aria-labelledby="partners-title" data-partners hidden>
       <div class="shell">
-        <p class="preview-banner" data-preview-banner hidden data-i18n="partners.preview">Private preview: not published. Buttons stay inactive until the OWNER approves the materials and links.</p>
+        <p class="preview-banner" data-preview-banner hidden data-i18n="partners.preview">Private preview: not published. Buttons use demonstration links until the individual links are approved.</p>
         <p class="eyebrow" data-i18n="partners.eyebrow">Selected services</p>
         <div data-partner-list></div>
       </div>
     </section>
+
+    <!-- On a computer a partner button opens this panel: a QR code of exactly the same link, and the link itself. -->
+    <dialog class="qr-dialog" data-qr-dialog aria-labelledby="qr-title">
+      <form method="dialog" class="qr-close-form">
+        <button class="qr-close" type="submit" aria-label="Close" data-i18n-attr="aria-label:partners.qr_close">&times;</button>
+      </form>
+      <p class="ad-label" data-qr-label></p>
+      <h2 class="qr-title" id="qr-title" data-qr-name></h2>
+      <div class="qr-code" data-qr-code></div>
+      <p class="qr-hint" data-i18n="partners.qr_hint">Scan with your phone camera. The code opens exactly the same link as the button.</p>
+      <a class="button button-primary qr-open" data-qr-open target="_blank" rel="noopener noreferrer sponsored"><span data-qr-cta></span></a>
+      <p class="qr-demo" data-qr-demo hidden data-i18n="partners.qr_demo">Preview: demonstration link. The approved individual link replaces it.</p>
+    </dialog>
 
     <section class="section contact" id="contact" aria-labelledby="contact-title">
       <div class="shell split">

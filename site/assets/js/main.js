@@ -1,17 +1,14 @@
 import { MAP_POINTS, MAP_SIZE } from "./map-points.js";
+import { encode as encodeQr } from "./vendor/uqr.js";
 import {
-  checkMarkets, checkSiteStats, contactHref, parseDay, partnerLink, partnerLive, sessionId, statsConfig, tierOf, withCampaign,
+  checkMarkets, checkSiteStats, contactHref, httpsUrl, parseDay, partnerLink, partnerLive, sessionId, statsConfig, tierOf, withCampaign,
 } from "./rules.js";
 
-const LANGS = ["en", "pl", "es", "pt"];
-const HTML_LANG = { en: "en", pl: "pl", es: "es", pt: "pt-BR" };
-const STORAGE_KEY = "em-lang";
+const LOCALE = "en"; // OWNER decision 09.12.2026: the site is in English only.
 const SVG_NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const params = new URLSearchParams(window.location.search);
 
 const state = {
-  lang: "en",
   dict: {},
   stats: null,
   markets: null,
@@ -52,7 +49,7 @@ function setRich(element, value) {
 }
 
 function applyTranslations() {
-  document.documentElement.lang = HTML_LANG[state.lang];
+  document.documentElement.lang = LOCALE;
   for (const element of document.querySelectorAll("[data-i18n]")) {
     const value = t(element.dataset.i18n);
     if (value) element.textContent = value;
@@ -68,35 +65,13 @@ function applyTranslations() {
       if (attribute && value) element.setAttribute(attribute, value);
     }
   }
-  for (const button of document.querySelectorAll("[data-lang]")) {
-    button.setAttribute("aria-pressed", String(button.dataset.lang === state.lang));
-  }
 }
 
-async function setLanguage(lang, { persist = true } = {}) {
-  const next = LANGS.includes(lang) ? lang : "en";
+async function loadStrings() {
   try {
-    state.dict = await getJson(`assets/i18n/${next}.json`);
-    state.lang = next;
+    state.dict = await getJson(`assets/i18n/${LOCALE}.json`);
   } catch {
-    if (next !== "en") return setLanguage("en", { persist });
-    state.dict = {};
-    state.lang = "en";
-  }
-  if (persist) {
-    try {
-      localStorage.setItem(STORAGE_KEY, state.lang);
-    } catch {
-      // Storage may be disabled; the language still applies to this page view.
-    }
-    try {
-      const url = new URL(window.location.href);
-      if (state.lang === "en") url.searchParams.delete("lang");
-      else url.searchParams.set("lang", state.lang);
-      history.replaceState(null, "", url);
-    } catch {
-      // Sandboxed embeds may refuse URL updates; the language still applies.
-    }
+    state.dict = {}; // the English text in the HTML stays
   }
   applyTranslations();
   renderStats();
@@ -104,21 +79,9 @@ async function setLanguage(lang, { persist = true } = {}) {
   renderPartners();
 }
 
-function initialLanguage() {
-  const requested = params.get("lang");
-  if (LANGS.includes(requested)) return requested;
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (LANGS.includes(stored)) return stored;
-  } catch {
-    // ignore
-  }
-  return "en"; // OWNER decision: English is the default language.
-}
-
 // ---- Statistics ----------------------------------------------------------
 
-const numberFormat = () => new Intl.NumberFormat(HTML_LANG[state.lang]);
+const numberFormat = () => new Intl.NumberFormat(LOCALE);
 
 function countUp(element, target) {
   if (reduceMotion || state.counted) {
@@ -130,7 +93,6 @@ function countUp(element, target) {
   const step = (now) => {
     const progress = Math.min(1, (now - start) / duration);
     const eased = 1 - (1 - progress) ** 3;
-    // Format every frame so a language switch during the animation ends in the right locale.
     element.textContent = numberFormat().format(Math.round(target * eased));
     if (progress < 1) requestAnimationFrame(step);
   };
@@ -139,7 +101,7 @@ function countUp(element, target) {
 
 function regionName(iso, fallback) {
   try {
-    return new Intl.DisplayNames([HTML_LANG[state.lang]], { type: "region" }).of(iso) || fallback;
+    return new Intl.DisplayNames([LOCALE], { type: "region" }).of(iso) || fallback;
   } catch {
     return fallback;
   }
@@ -187,7 +149,7 @@ function renderStats() {
   const time = body.querySelector("[data-stats-date]");
   const date = parseDay(stats.asOf);
   time.dateTime = stats.asOf;
-  time.textContent = new Intl.DateTimeFormat(HTML_LANG[state.lang], { dateStyle: "long", timeZone: "UTC" }).format(date);
+  time.textContent = new Intl.DateTimeFormat(LOCALE, { dateStyle: "long", timeZone: "UTC" }).format(date);
 }
 
 function observeCounters() {
@@ -380,22 +342,26 @@ function initSession() {
   });
 }
 
-// One promotion block per partner. Shown only when the OWNER-approved promotion has at least one
-// live product link; the private preview build shows drafts with final labels and inactive buttons.
+// One promotion block per partner, in English. Shown only when the OWNER-approved promotion has at least one live
+// product link. The private preview build shows drafts with demonstration links (previewLinks) on the partner's own hosts.
+const PRODUCT_ID = /^[a-z0-9-]{2,30}$/;
+
 function renderPartners() {
   const section = document.querySelector("[data-partners]");
   const list = section.querySelector("[data-partner-list]");
   const partners = Array.isArray(state.config?.partners) ? state.config.partners : [];
   const blocks = [];
   for (const partner of partners) {
-    // A partner may publish in English only: its block is then shown in English on every language version.
-    const lang = partner.copy?.[state.lang] ? state.lang : "en";
-    const copy = partner.copy?.[lang];
-    const products = (Array.isArray(partner.products) ? partner.products : []).filter((id) => copy?.[id]);
+    const copy = partner.copy?.en;
+    const products = (Array.isArray(partner.products) ? partner.products : []).filter((id) => PRODUCT_ID.test(id) && copy?.[id]);
     const links = Object.fromEntries(products.map((id) => [id, partnerLink(partner, id, "site")]));
     const live = partnerLive(partner) && Object.values(links).some(Boolean);
     if (!copy || !products.length || (!live && !state.preview)) continue;
-    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0, lang));
+    if (!live) {
+      // Preview only: demonstration links, accepted only on the partner's declared hosts.
+      for (const id of products) links[id] = httpsUrl(partner.previewLinks?.[id], partner.allowedHosts)?.href ?? null;
+    }
+    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0, !live));
   }
   list.replaceChildren(...blocks);
   const visible = blocks.length > 0;
@@ -422,51 +388,43 @@ function partnerLogo(partner) {
   return img;
 }
 
-function promotionBlock(partner, copy, products, links, first, lang) {
+// Minimal module: an advertisement label and one black-and-gold card per product (name and one button).
+// The button carries the individual link exactly as configured; on a computer it opens the QR panel instead.
+function promotionBlock(partner, copy, products, links, first, demo) {
   const block = el("article", "promo");
   block.dataset.partner = partner.id;
-  block.lang = lang === "pt" ? "pt-BR" : lang;
+  block.lang = "en";
   const frame = el("div", "promo-frame");
   const head = el("header", "promo-head");
   head.append(el("p", "ad-label", copy.label));
   const logo = partnerLogo(partner);
   if (logo) head.append(logo);
-  else if (state.preview) head.append(el("p", "logo-slot", t("partners.logo_slot", "Official logo supplied by the partner")));
-  else head.append(el("p", "promo-brand", partner.brand)); // the name as plain text, never a redrawn logo
-  const title = el("h2", "promo-title");
+  const title = el("h2", copy.title ? "promo-title" : "visually-hidden");
   if (first) title.id = "partners-title";
-  setRich(title, copy.title || "");
-  head.append(title, el("p", "promo-lead", copy.lead));
+  if (copy.title) setRich(title, copy.title);
+  else title.textContent = `${copy.label}: ${partner.brand}`;
+  head.append(title);
+  if (copy.lead) head.append(el("p", "promo-lead", copy.lead));
   frame.append(head);
-  if (Array.isArray(copy.benefits) && copy.benefits.length) {
-    const benefits = el("ul", "promo-benefits");
-    for (const benefit of copy.benefits) {
-      const item = el("li");
-      item.append(el("h3", "", benefit.title), el("p", "", benefit.text));
-      benefits.append(item);
-    }
-    frame.append(benefits);
-  }
   const cards = el("div", "promo-products");
-  products.forEach((id, index) => {
+  products.forEach((id) => {
     const product = copy[id];
     const href = links[id];
     const card = el("section", "product-card");
     card.dataset.product = id;
     card.setAttribute("aria-label", product.title);
-    card.append(el("p", "card-tag", product.tag), el("h3", "", product.title), el("p", "product-text", product.text));
-    if (Array.isArray(product.points) && product.points.length) {
-      const points = el("ul", "ticks");
-      for (const point of product.points) points.append(el("li", "", point));
-      card.append(points);
-    }
-    const button = el("a", `button ${index === 0 ? "button-primary" : "button-gold-outline"}`);
+    card.append(el("span", "product-ring"));
+    if (product.tag) card.append(el("p", "card-tag", product.tag));
+    card.append(el("h3", "product-name", product.title));
+    if (product.text) card.append(el("p", "product-text", product.text));
+    const button = el("a", "button button-gold-pill");
     button.append(el("span", "", product.cta));
-    button.dataset.track = "partner-click";
     if (href) {
-      button.href = href;
+      button.setAttribute("href", href); // exactly as configured: the QR code encodes this same string
       button.target = "_blank";
       button.rel = "noopener noreferrer sponsored";
+      button.dataset.track = "partner-click";
+      if (demo) button.dataset.demo = "true";
       button.setAttribute("aria-label", `${product.cta} (${t("partners.newtab", "opens in a new tab")})`);
     } else {
       button.setAttribute("aria-disabled", "true");
@@ -477,9 +435,69 @@ function promotionBlock(partner, copy, products, links, first, lang) {
     if (!href) card.append(el("p", "pending-note", t("partners.pending", "Link pending approval")));
     cards.append(card);
   });
-  frame.append(cards, el("p", "promo-note", copy.note || copy.disclosure || ""));
+  frame.append(cards);
+  if (copy.note) frame.append(el("p", "promo-note", copy.note));
   block.append(frame);
   return block;
+}
+
+// ---- Partner buttons: phone opens the link, computer shows the QR panel ----
+
+// Phones and tablets (touch, no hover) open the link directly; a computer shows the QR code first.
+const opensDirectly = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+
+function qrSvg(text) {
+  const qr = encodeQr(text, { ecc: "M", border: 4 });
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${qr.size} ${qr.size}`);
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("role", "img");
+  const label = document.createElementNS(SVG_NS, "title");
+  label.textContent = "QR code";
+  const back = document.createElementNS(SVG_NS, "rect");
+  back.setAttribute("width", String(qr.size));
+  back.setAttribute("height", String(qr.size));
+  back.setAttribute("class", "qr-back");
+  let d = "";
+  qr.data.forEach((row, y) => row.forEach((dark, x) => { if (dark) d += `M${x} ${y}h1v1h-1z`; }));
+  const modules = document.createElementNS(SVG_NS, "path");
+  modules.setAttribute("d", d);
+  modules.setAttribute("class", "qr-modules");
+  svg.append(label, back, modules);
+  return svg;
+}
+
+function openQrPanel(button) {
+  const dialog = document.querySelector("[data-qr-dialog]");
+  if (!dialog || typeof dialog.showModal !== "function") return false;
+  const href = button.getAttribute("href");
+  const card = button.closest("[data-product]");
+  const block = button.closest("[data-partner]");
+  dialog.querySelector("[data-qr-label]").textContent = block.querySelector(".ad-label")?.textContent || "";
+  dialog.querySelector("[data-qr-name]").textContent = card.querySelector(".product-name")?.textContent || "";
+  const code = dialog.querySelector("[data-qr-code]");
+  code.dataset.qrText = href;
+  code.replaceChildren(qrSvg(href));
+  const open = dialog.querySelector("[data-qr-open]");
+  open.setAttribute("href", href);
+  open.dataset.partner = block.dataset.partner;
+  open.dataset.product = card.dataset.product;
+  dialog.querySelector("[data-qr-cta]").textContent = button.textContent.trim();
+  dialog.querySelector("[data-qr-demo]").hidden = button.dataset.demo !== "true";
+  dialog.showModal();
+  return true;
+}
+
+function initQrPanel() {
+  const dialog = document.querySelector("[data-qr-dialog]");
+  if (!dialog) return;
+  // A click on the dimmed backdrop (outside the panel) closes it.
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => {
+    dialog.querySelector("[data-qr-code]").replaceChildren();
+    document.querySelector(`[data-partner="${dialog.querySelector("[data-qr-open]").dataset.partner}"] ` +
+      `[data-product="${dialog.querySelector("[data-qr-open]").dataset.product}"] .button`)?.focus();
+  });
 }
 
 // ---- Statistics (existing self-hosted Umami, only after the visitor allows it) ----
@@ -489,9 +507,14 @@ const analytics = { config: null, on: false, queue: [], seen: new Set(), observe
 
 function track(name, data) {
   if (!analytics.on) return;
-  const payload = { ...data, lang: state.lang };
-  if (typeof window.umami?.track === "function") window.umami.track(name, payload);
-  else if (analytics.queue.length < 50) analytics.queue.push([name, payload]);
+  if (typeof window.umami?.track === "function") window.umami.track(name, data);
+  else if (analytics.queue.length < 50) analytics.queue.push([name, data]);
+}
+
+// Separate counters per product: partner-<product>-click (the link was opened) and partner-<product>-qr
+// (the QR panel was shown on a computer). Conversions are reported by the partner for each individual link.
+function trackPartner(partner, product, action, mode) {
+  track(`partner-${product}-${action}`, { partner, product, placement: "entremundos", ...(mode ? { mode } : {}) });
 }
 
 function loadTracker() {
@@ -571,7 +594,7 @@ function observeImpressions(list) {
       const key = `${card.closest("[data-partner]").dataset.partner}:${card.dataset.product}`;
       if (analytics.seen.has(key)) continue;
       analytics.seen.add(key);
-      track("partner-impression", { partner: key.split(":")[0], product: card.dataset.product, placement: "entremundos" });
+      trackPartner(key.split(":")[0], card.dataset.product, "impression");
     }
   }, { threshold: 0.5 });
   for (const card of list.querySelectorAll(".product-card")) {
@@ -584,8 +607,17 @@ function initClickTracking() {
     const link = event.target.closest("a[href]");
     if (!link) return;
     if (link.dataset.track === "partner-click") {
-      const card = link.closest("[data-product]");
-      track("partner-click", { partner: link.closest("[data-partner]").dataset.partner, product: card.dataset.product, placement: "entremundos" });
+      const partner = link.closest("[data-partner]").dataset.partner;
+      const product = link.closest("[data-product]").dataset.product;
+      const ownTab = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      if (!ownTab && !opensDirectly() && openQrPanel(link)) {
+        event.preventDefault();
+        trackPartner(partner, product, "qr");
+      } else {
+        trackPartner(partner, product, "click", "direct");
+      }
+    } else if (link.matches("[data-qr-open]")) {
+      trackPartner(link.dataset.partner, link.dataset.product, "click", "qr-panel");
     } else if (link.dataset.contact) {
       track("outbound-click", { target: link.dataset.contact, placement: link.closest("section[id]")?.id || "page" });
     }
@@ -610,9 +642,6 @@ function initNavigation() {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close();
   });
-  for (const button of document.querySelectorAll("[data-lang]")) {
-    button.addEventListener("click", () => setLanguage(button.dataset.lang));
-  }
   for (const link of document.querySelectorAll('a[aria-disabled="true"]')) {
     link.addEventListener("click", (event) => {
       if (link.getAttribute("aria-disabled") === "true") event.preventDefault();
@@ -632,9 +661,10 @@ async function init() {
   state.preview = state.config?.preview === true;
   state.stats = stats.status === "fulfilled" && !checkSiteStats(stats.value) ? stats.value : null;
   state.markets = markets.status === "fulfilled" && !checkMarkets(markets.value) ? markets.value : null;
-  await setLanguage(initialLanguage(), { persist: params.has("lang") });
+  await loadStrings();
   initStats();
   initClickTracking();
+  initQrPanel();
   if (state.stats) observeCounters();
   document.documentElement.classList.add("is-ready");
 }

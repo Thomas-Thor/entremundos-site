@@ -121,14 +121,6 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
   transition: color .2s;
 }
 .site-nav a:hover { color: var(--on-dark); }
-.lang-switch { display: inline-flex; border: 1px solid var(--ink-line); border-radius: 999px; padding: 3px; }
-.lang-switch button {
-  font: 600 .72rem/1 var(--sans); letter-spacing: .08em;
-  padding: .5rem .6rem; min-width: 34px; border: 0; border-radius: 999px;
-  background: transparent; color: var(--on-dark-muted); cursor: pointer;
-}
-.lang-switch button[aria-pressed="true"] { background: var(--brass-light); color: var(--ink); }
-.lang-switch button:hover:not([aria-pressed="true"]) { color: var(--on-dark); }
 .menu-toggle { display: none; }
 
 /* Buttons ----------------------------------------------------------------- */
@@ -297,17 +289,6 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
   background: linear-gradient(#07090c, #07090c) padding-box, linear-gradient(120deg, #f6ead0, #b8925a 45%, #f3d9a4 70%, #8c6a36) border-box;
   box-shadow: 0 0 22px -6px rgba(216, 184, 128, .55);
 }
-/* A decorative gold ring in the corner of the frame (ornament only, no mark inside). */
-.promo-frame::after {
-  content: ""; position: absolute; top: clamp(1.4rem, 4vw, 2.6rem); right: clamp(1.4rem, 4vw, 2.8rem);
-  width: clamp(84px, 12vw, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
-  border: 2px solid rgba(216, 184, 128, .75);
-  background: radial-gradient(circle at 70% 30%, rgba(246, 234, 208, .45) 0 1px, transparent 2px) 0 0 / 9px 9px,
-              radial-gradient(closest-side, transparent 72%, rgba(216, 184, 128, .18) 73% 86%, transparent 87%);
-  box-shadow: 0 0 40px -8px rgba(216, 184, 128, .45), inset 0 0 18px rgba(216, 184, 128, .25);
-  opacity: .9;
-}
-@media (max-width: 759px) { .promo-frame::after { display: none; } }
 .promo-title { font-family: var(--serif); font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.04; color: var(--on-dark); }
 .promo-title em { color: var(--brass-light); }
 .promo-lead { color: var(--on-dark-muted); font-size: 1.05rem; }
@@ -316,18 +297,31 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
 .promo-benefits h3 { font-family: var(--serif); font-size: 1.4rem; color: var(--on-dark); }
 .promo-benefits p { color: var(--on-dark-muted); font-size: .95rem; }
 .promo-products { display: grid; gap: 1rem; }
+/* Minimal black-and-gold product card after the OWNER's working graphic: gold ring, name in capitals, one pill button. */
 .product-card {
-  display: flex; flex-direction: column; gap: .8rem; padding: clamp(1.4rem, 3vw, 2rem); border-radius: var(--radius);
-  background: rgba(255, 255, 255, .02); border: 1px solid rgba(216, 184, 128, .28);
+  display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; padding: clamp(1.4rem, 3vw, 2rem);
+  border-radius: var(--radius); background: linear-gradient(160deg, #0b0e13 0%, #040506 100%);
+  border: 1px solid rgba(216, 184, 128, .32);
+}
+.product-ring {
+  width: 54px; height: 54px; border-radius: 50%; border: 2px solid transparent;
+  background: radial-gradient(circle at 70% 30%, rgba(246, 234, 208, .55) 0 1px, transparent 2px) 0 0 / 7px 7px,
+              linear-gradient(#07090c, #07090c) padding-box, linear-gradient(130deg, #f6ead0, #b8925a 45%, #f3d9a4 70%, #8c6a36) border-box;
+  box-shadow: 0 0 24px -6px rgba(216, 184, 128, .6);
 }
 .product-card .card-tag { color: var(--brass-light); }
-.product-card h3 { font-family: var(--serif); font-size: clamp(1.7rem, 2.8vw, 2.2rem); line-height: 1.05; color: var(--on-dark); }
+.product-name { font-family: var(--sans); font-size: clamp(1.15rem, 2vw, 1.4rem); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #fff; }
 .product-text { color: var(--on-dark-muted); }
-.product-card .ticks li::before { background: var(--brass-light); }
-.product-card .button { margin-top: auto; align-self: flex-start; }
+.product-card .button { margin-top: auto; }
 .product-card .button span::after { content: "\2197"; margin-left: .55rem; font-weight: 400; }
 .button-gold-outline { border-color: var(--brass-light); color: var(--brass-light); }
 .button-gold-outline:hover { background: rgba(216, 184, 128, .1); }
+.button-gold-pill {
+  color: #fff; border: 1.5px solid transparent;
+  background: linear-gradient(#07090c, #07090c) padding-box, linear-gradient(120deg, #f6ead0, #b8925a 45%, #f3d9a4 70%, #8c6a36) border-box;
+  box-shadow: 0 0 22px -8px rgba(216, 184, 128, .6);
+}
+.button-gold-pill:hover { box-shadow: 0 0 28px -4px rgba(216, 184, 128, .75); color: var(--brass-light); }
 .pending-note { font-size: .78rem; color: var(--on-dark-muted); }
 .partner-logo { height: 32px; width: auto; justify-self: start; }
 .logo-slot {
@@ -343,6 +337,25 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
   .promo-benefits { grid-template-columns: repeat(3, 1fr); gap: 2rem; }
   .promo-products { grid-template-columns: 1fr 1fr; }
 }
+
+/* QR panel (computers): the same individual link as the button, as a code for the phone camera. */
+.qr-dialog {
+  width: min(92vw, 380px); padding: 1.6rem 1.6rem 1.4rem; border-radius: 20px; color: var(--on-dark);
+  border: 1px solid rgba(216, 184, 128, .55); background: linear-gradient(160deg, #0b0e13 0%, #040506 100%);
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .9), 0 0 40px -12px rgba(216, 184, 128, .45);
+}
+.qr-dialog[open] { display: grid; gap: .9rem; justify-items: center; text-align: center; }
+.qr-dialog::backdrop { background: rgba(3, 4, 6, .72); }
+.qr-close-form { justify-self: end; margin: -.6rem -.6rem 0 0; }
+.qr-close { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--ink-line); background: transparent; color: var(--on-dark); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.qr-close:hover { border-color: var(--brass-light); color: var(--brass-light); }
+.qr-title { font-family: var(--sans); font-size: 1.15rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #fff; }
+.qr-code { width: min(100%, 248px); padding: 10px; border-radius: 16px; background: #fff; border: 2px solid #d8b880; }
+.qr-code svg { display: block; width: 100%; height: auto; }
+.qr-back { fill: #fff; }
+.qr-modules { fill: #07090c; }
+.qr-hint { font-size: .86rem; color: var(--on-dark-muted); max-width: 30ch; }
+.qr-demo { font-size: .78rem; color: var(--brass-light); }
 
 /* Statistics consent ------------------------------------------------------- */
 .consent {
@@ -431,8 +444,7 @@ button.contact-link:not([aria-disabled="true"]):hover,
   .shell { width: min(100% - 2rem, var(--shell)); }
   .brand-name { font-size: 1.25rem; }
   .brand-mark { width: 28px; height: 28px; }
-  .lang-switch button { min-width: 30px; padding: .45rem .4rem; }
-  .market-list { columns: 1; }
+    .market-list { columns: 1; }
   .actions .button { flex: 1 1 100%; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric { padding: 1.2rem 1rem; }
