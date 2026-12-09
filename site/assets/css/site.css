@@ -290,7 +290,24 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
   justify-self: start; padding: .22rem .65rem; border-radius: 999px; border: 1px solid var(--ink-line);
   font-size: .66rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--on-dark-muted);
 }
-.promo-brand { font-size: 1.05rem; font-weight: 600; letter-spacing: .32em; text-transform: uppercase; color: #fff; }
+/* Brand name as plain text in a black pill with a gold edge, echoing the OWNER's working graphic (no partner logo). */
+.promo-brand {
+  justify-self: start; padding: .5rem 1.4rem; border-radius: 999px; font-size: 1.15rem; font-weight: 600; letter-spacing: .04em; color: #fff;
+  border: 1.5px solid transparent;
+  background: linear-gradient(#07090c, #07090c) padding-box, linear-gradient(120deg, #f6ead0, #b8925a 45%, #f3d9a4 70%, #8c6a36) border-box;
+  box-shadow: 0 0 22px -6px rgba(216, 184, 128, .55);
+}
+/* A decorative gold ring in the corner of the frame (ornament only, no mark inside). */
+.promo-frame::after {
+  content: ""; position: absolute; top: clamp(1.4rem, 4vw, 2.6rem); right: clamp(1.4rem, 4vw, 2.8rem);
+  width: clamp(84px, 12vw, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(216, 184, 128, .75);
+  background: radial-gradient(circle at 70% 30%, rgba(246, 234, 208, .45) 0 1px, transparent 2px) 0 0 / 9px 9px,
+              radial-gradient(closest-side, transparent 72%, rgba(216, 184, 128, .18) 73% 86%, transparent 87%);
+  box-shadow: 0 0 40px -8px rgba(216, 184, 128, .45), inset 0 0 18px rgba(216, 184, 128, .25);
+  opacity: .9;
+}
+@media (max-width: 759px) { .promo-frame::after { display: none; } }
 .promo-title { font-family: var(--serif); font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.04; color: var(--on-dark); }
 .promo-title em { color: var(--brass-light); }
 .promo-lead { color: var(--on-dark-muted); font-size: 1.05rem; }
