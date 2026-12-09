@@ -27,7 +27,59 @@
     "endpoint": "",
     "privacyUrl": ""
   },
-  "partners": [],
+  "partners": [
+    {
+      "schemaVersion": 1,
+      "id": "revolut",
+      "brand": "Revolut",
+      "status": "demo",
+      "ownerApproved": false,
+      "approval": {
+        "by": "OWNER 2026-12-09",
+        "date": "2026-12-09",
+        "scope": "demonstration: public pages only, no individual links"
+      },
+      "allowedHosts": [
+        "www.revolut.com",
+        "revolut.com",
+        "business.revolut.com"
+      ],
+      "products": [
+        "business",
+        "personal"
+      ],
+      "links": {
+        "business": {
+          "site": "",
+          "b2b": "",
+          "email": ""
+        },
+        "personal": {
+          "site": "",
+          "b2b": "",
+          "email": ""
+        }
+      },
+      "previewLinks": {
+        "business": "https://www.revolut.com/business/",
+        "personal": "https://www.revolut.com/"
+      },
+      "copy": {
+        "en": {
+          "business": {
+            "tag": "For companies",
+            "title": "Revolut Business",
+            "cta": "Open Revolut Business"
+          },
+          "personal": {
+            "tag": "For individuals",
+            "title": "Revolut Personal",
+            "cta": "Open Revolut Personal"
+          }
+        }
+      }
+    }
+  ],
   "analytics": {
     "umami": {
       "enabled": false,

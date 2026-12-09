@@ -180,6 +180,22 @@ export function partnerLive(partner) {
 }
 
 // Public promotion copy never mentions fees, commissions or cooperation terms.
+// Demonstration display (OWNER decision 09.12.2026), before any individual link exists: the buttons open the partner's
+// public pages (previewLinks) on declared hosts, never individual or affiliate links; the minimal buttons only, without an
+// advertisement label, descriptions or declarations (OWNER 09.12.2026). Status "demo" with a dated OWNER approval.
+export function partnerDemo(partner) {
+  return Boolean(partner && partner.status === "demo" && partner.ownerApproved !== true &&
+    typeof partner.approval?.by === "string" && /^OWNER\b/.test(partner.approval.by) &&
+    DAY.test(partner.approval?.date || "") &&
+    Array.isArray(partner.allowedHosts) && partner.allowedHosts.length > 0 &&
+    Object.values(partner.links || {}).every((channels) => Object.values(channels || {}).every((v) => v === "")));
+}
+export function partnerDemoLink(partner, product) {
+  if (!partnerDemo(partner) || !Array.isArray(partner.products) || !partner.products.includes(product)) return null;
+  const url = httpsUrl(partner.previewLinks?.[product], partner.allowedHosts);
+  return url ? url.href : null;
+}
+
 export const PROMO_TERMS = /\b(fees?|commissions?|compensat\w*|remunerat\w*|earn\w*|affiliate|revenue|referral bonus)\b/i;
 export function promoCopyProblem(copy, products = []) {
   if (!copy || typeof copy !== "object") return null;

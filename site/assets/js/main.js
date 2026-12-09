@@ -2,7 +2,7 @@ import { MAP_POINTS, MAP_SIZE } from "./map-points.js";
 import { encode as encodeQr } from "./vendor/uqr.js";
 import { initReview } from "./review.js";
 import {
-  checkMarkets, checkSiteStats, contactHref, httpsUrl, parseDay, partnerLink, partnerLive, statsConfig, tierOf, withCampaign,
+  checkMarkets, checkSiteStats, contactHref, httpsUrl, parseDay, partnerDemo, partnerDemoLink, partnerLink, partnerLive, statsConfig, tierOf, withCampaign,
 } from "./rules.js";
 
 const LOCALE = "en"; // OWNER decision 09.12.2026: the site is in English only.
@@ -318,12 +318,15 @@ function renderPartners() {
     const products = (Array.isArray(partner.products) ? partner.products : []).filter((id) => PRODUCT_ID.test(id) && copy?.[id]);
     const links = Object.fromEntries(products.map((id) => [id, partnerLink(partner, id, "site")]));
     const live = partnerLive(partner) && Object.values(links).some(Boolean);
-    if (!copy || !products.length || (!live && !state.preview)) continue;
+    const demo = !live && partnerDemo(partner);
+    if (!copy || !products.length || (!live && !demo && !state.preview)) continue;
     if (!live) {
-      // Preview only: demonstration links, accepted only on the partner's declared hosts.
-      for (const id of products) links[id] = httpsUrl(partner.previewLinks?.[id], partner.allowedHosts)?.href ?? null;
+      // Public demonstration or private preview: the partner's public pages, accepted only on its declared hosts.
+      for (const id of products) {
+        links[id] = demo ? partnerDemoLink(partner, id) : httpsUrl(partner.previewLinks?.[id], partner.allowedHosts)?.href ?? null;
+      }
     }
-    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0, !live));
+    blocks.push(promotionBlock(partner, copy, products, links, blocks.length === 0, live ? "live" : demo ? "demo" : "preview"));
   }
   list.replaceChildren(...blocks);
   const visible = blocks.length > 0;
@@ -352,19 +355,21 @@ function partnerLogo(partner) {
 
 // Minimal module: an advertisement label and one black-and-gold card per product (name and one button).
 // The button carries the individual link exactly as configured; on a computer it opens the QR panel instead.
-function promotionBlock(partner, copy, products, links, first, demo) {
+// mode: "live" (approved individual links, advertisement), "demo" (public pages, the buttons only: no advertisement
+// label, descriptions or declarations) or "preview" (private negotiation build).
+function promotionBlock(partner, copy, products, links, first, mode) {
   const block = el("article", "promo");
   block.dataset.partner = partner.id;
   block.lang = "en";
   const frame = el("div", "promo-frame");
   const head = el("header", "promo-head");
-  head.append(el("p", "ad-label", copy.label));
+  if (mode !== "demo") head.append(el("p", "ad-label", copy.label));
   const logo = partnerLogo(partner);
   if (logo) head.append(logo);
   const title = el("h2", copy.title ? "promo-title" : "visually-hidden");
   if (first) title.id = "partners-title";
   if (copy.title) setRich(title, copy.title);
-  else title.textContent = `${copy.label}: ${partner.brand}`;
+  else title.textContent = mode === "demo" ? partner.brand : `${copy.label}: ${partner.brand}`;
   head.append(title);
   if (copy.lead) head.append(el("p", "promo-lead", copy.lead));
   frame.append(head);
@@ -384,9 +389,9 @@ function promotionBlock(partner, copy, products, links, first, demo) {
     if (href) {
       button.setAttribute("href", href); // exactly as configured: the QR code encodes this same string
       button.target = "_blank";
-      button.rel = "noopener noreferrer sponsored";
+      button.rel = mode === "live" ? "noopener noreferrer sponsored" : "noopener noreferrer nofollow";
       button.dataset.track = "partner-click";
-      if (demo) button.dataset.demo = "true";
+      if (mode === "preview") button.dataset.demo = "true";
       button.setAttribute("aria-label", `${product.cta} (${t("partners.newtab", "opens in a new tab")})`);
     } else {
       button.setAttribute("aria-disabled", "true");
@@ -398,7 +403,7 @@ function promotionBlock(partner, copy, products, links, first, demo) {
     cards.append(card);
   });
   frame.append(cards);
-  if (copy.note) frame.append(el("p", "promo-note", copy.note));
+  if (mode !== "demo" && copy.note) frame.append(el("p", "promo-note", copy.note));
   block.append(frame);
   return block;
 }
@@ -435,7 +440,9 @@ function openQrPanel(button) {
   const href = button.getAttribute("href");
   const card = button.closest("[data-product]");
   const block = button.closest("[data-partner]");
-  dialog.querySelector("[data-qr-label]").textContent = block.querySelector(".ad-label")?.textContent || "";
+  const label = dialog.querySelector("[data-qr-label]");
+  label.textContent = block.querySelector(".ad-label")?.textContent || "";
+  label.hidden = !label.textContent;
   dialog.querySelector("[data-qr-name]").textContent = card.querySelector(".product-name")?.textContent || "";
   const code = dialog.querySelector("[data-qr-code]");
   code.dataset.qrText = href;

@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkMarkets, checkSiteStats, contactHref, partnerLink, partnerLive, promoCopyProblem, reviewConfig, statsConfig } from "../site/assets/js/rules.js";
+import { checkMarkets, checkSiteStats, contactHref, partnerDemo, partnerDemoLink, partnerLink, partnerLive, promoCopyProblem, reviewConfig, statsConfig } from "../site/assets/js/rules.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,7 +42,7 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/g;
 const URL_HOST = /https?:\/\/([A-Za-z0-9.-]+)/g;
 
 /** Findings for one published text file. `allowedEmails` holds the configured contact. */
-export function scanText(path, text, allowedEmails) {
+export function scanText(path, text, allowedEmails, partnerHosts = new Set()) {
   const findings = [];
   for (const pattern of FORBIDDEN) {
     if (pattern.test(text)) findings.push({ path, rule: "forbidden", match: String(pattern) });
@@ -57,7 +57,7 @@ export function scanText(path, text, allowedEmails) {
     if (!allowedEmails.has(email.toLowerCase())) findings.push({ path, rule: "email", match: email });
   }
   for (const [, host] of text.matchAll(URL_HOST)) {
-    if (!ALLOWED_HOSTS.has(host.toLowerCase())) findings.push({ path, rule: "host", match: host });
+    if (!ALLOWED_HOSTS.has(host.toLowerCase()) && !partnerHosts.has(host.toLowerCase())) findings.push({ path, rule: "host", match: host });
   }
   return findings;
 }
@@ -72,15 +72,21 @@ async function listFiles(dir) {
   return out.sort();
 }
 
+/** Declared hosts of the partners the OWNER approved for the public site (live advertisement or demonstration). */
+export function approvedPartnerHosts(config) {
+  return new Set((config.partners ?? []).filter((p) => partnerLive(p) || partnerDemo(p))
+    .flatMap((p) => p.allowedHosts ?? []).map((h) => String(h).toLowerCase()));
+}
+
 /** Scans every text file under `dir`; returns findings and a sha256 manifest. */
-export async function scanTree(dir, allowedEmails) {
+export async function scanTree(dir, allowedEmails, partnerHosts = new Set()) {
   const findings = [];
   const manifest = [];
   for (const file of await listFiles(dir)) {
     const bytes = await readFile(file);
     const rel = relative(dir, file).split("\\").join("/");
     manifest.push([createHash("sha256").update(bytes).digest("hex"), rel]);
-    if (TEXT.test(file)) findings.push(...scanText(rel, bytes.toString("utf8"), allowedEmails));
+    if (TEXT.test(file)) findings.push(...scanText(rel, bytes.toString("utf8"), allowedEmails, partnerHosts));
   }
   return { findings, manifest };
 }
@@ -93,8 +99,10 @@ export function checkConfig(config) {
   // drafts live in partners/ and reach a partner's team only through the private preview.
   for (const partner of config.partners ?? []) {
     const products = Array.isArray(partner.products) ? partner.products : [];
-    if (!partnerLive(partner) || !products.some((id) => partnerLink(partner, id, "site"))) {
-      problems.push(`partner ${partner.id} is in the public config without OWNER approval and an approved link`);
+    const live = partnerLive(partner) && products.some((id) => partnerLink(partner, id, "site"));
+    const shownAsDemo = partnerDemo(partner) && products.every((id) => partnerDemoLink(partner, id));
+    if (!live && !shownAsDemo) {
+      problems.push(`partner ${partner.id} is in the public config without OWNER approval and an approved link (or an approved demonstration)`);
     }
     for (const [lang, copy] of Object.entries(partner.copy || {})) {
       const fee = promoCopyProblem(copy, products);
@@ -118,7 +126,7 @@ export function mailDomain(config) {
 export async function draftBrandFindings(config, siteDir) {
   let files = [];
   try { files = (await readdir(join(ROOT, "partners"))).filter((f) => f.endsWith(".json")); } catch { return []; }
-  const live = new Set((config.partners ?? []).filter(partnerLive).map((p) => p.id));
+  const live = new Set((config.partners ?? []).filter((p) => partnerLive(p) || partnerDemo(p)).map((p) => p.id));
   const findings = [];
   for (const file of files) {
     const draft = JSON.parse(await readFile(join(ROOT, "partners", file), "utf8"));
@@ -217,7 +225,7 @@ async function main(argv) {
   if (marketsProblem) fail("markets", { problem: marketsProblem });
   else report.checks.markets = { ok: true, asOf: markets.asOf, markets: markets.markets.length };
 
-  const site = await scanTree(join(ROOT, "site"), allowedEmails);
+  const site = await scanTree(join(ROOT, "site"), allowedEmails, approvedPartnerHosts(config));
   site.findings.push(...await draftBrandFindings(config, join(ROOT, "site")));
   const csp = await cspFindings(config);
   if (csp.length) fail("analytics", { problems: csp });
@@ -245,7 +253,7 @@ async function main(argv) {
   if (exportAt) {
     const target = resolve(exportAt);
     const exported = await exportClean(target);
-    const scan = await scanTree(target, allowedEmails);
+    const scan = await scanTree(target, allowedEmails, approvedPartnerHosts(config));
     // The public copy holds only publishing files: internal names, secrets and draft partner names block it,
     // and so does any unexpected file type.
     const blocking = [...scan.findings.filter((f) => f.rule === "forbidden"), ...await draftBrandFindings(config, target),
