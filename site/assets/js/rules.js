@@ -167,12 +167,6 @@ export function contactHref(channel, entry) {
 
 // Session has no web link: an enabled entry with a valid Session account ID
 // (66 hexadecimal characters starting with 05) is shown and copied, otherwise inactive.
-const SESSION_ID = /^05[0-9a-f]{64}$/;
-export function sessionId(entry) {
-  if (!entry || entry.enabled !== true || typeof entry.id !== "string") return null;
-  const id = entry.id.trim().toLowerCase();
-  return SESSION_ID.test(id) ? id : null;
-}
 
 // A partner promotion is live only after OWNER approval of the materials: status "live",
 // ownerApproved true, an approval record signed by the OWNER with a date, and declared hosts.
@@ -219,6 +213,21 @@ export function statsConfig(config) {
 
 // Adds the configured UTM tags to outbound ShadowBridge/B2B links. An inbound campaign tag
 // (for example from an e-mail campaign) is passed on as utm_campaign when the config has none.
+// Private review intake (the same two-step path and form as on the B2B Market). Requests go to the one shared
+// ShadowBridge OWNER queue on the B2B Market; this site has no backend of its own. The form collects data only when
+// config.privateReview.intake is "open" with an https endpoint on the Market host and an approved privacy policy URL;
+// otherwise it stays a non-collecting preview, exactly like the Market while its intake is closed.
+export const REVIEW_HOSTS = ["b2b.shadow-bridge.eu"];
+export const PRIVACY_HOSTS = ["entremundos.my", "shadow-bridge.eu", "b2b.shadow-bridge.eu"];
+export function reviewConfig(config) {
+  const review = config?.privateReview;
+  if (!review || review.intake !== "open") return null;
+  const endpoint = httpsUrl(review.endpoint, REVIEW_HOSTS);
+  const privacy = httpsUrl(review.privacyUrl, PRIVACY_HOSTS);
+  if (!endpoint || !/^\/api\//.test(endpoint.pathname) || endpoint.search || !privacy) return null;
+  return { endpoint: endpoint.href, origin: endpoint.origin, privacyUrl: privacy.href };
+}
+
 export function withCampaign(href, campaign, inbound = null) {
   const url = httpsUrl(href);
   if (!url || !campaign || typeof campaign !== "object") return href;

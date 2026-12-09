@@ -5,10 +5,6 @@
       "enabled": false,
       "url": ""
     },
-    "session": {
-      "enabled": false,
-      "id": ""
-    },
     "email": {
       "enabled": true,
       "address": "business@entremundos.my"
@@ -25,6 +21,11 @@
   "campaign": {
     "utm_source": "entremundos",
     "utm_medium": "referral"
+  },
+  "privateReview": {
+    "intake": "closed",
+    "endpoint": "",
+    "privacyUrl": ""
   },
   "partners": [],
   "analytics": {

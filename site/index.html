@@ -159,7 +159,12 @@
           <h2 id="platforms-title" data-i18n-rich="platforms.title">Choose how you want to <em>do business.</em></h2>
         </div>
         <div class="cards">
-          <article class="card">
+          <article class="card card-sb">
+            <figure class="card-art card-art-dark">
+              <img src="assets/img/shadowbridge-globe-600.webp" srcset="assets/img/shadowbridge-globe-600.webp 600w, assets/img/shadowbridge-globe-960.webp 960w"
+                sizes="(min-width: 760px) 560px, 92vw" width="600" height="431" loading="lazy" decoding="async"
+                alt="ShadowBridge: a globe crossed by a golden bridge and golden connection arcs between cities" data-i18n-attr="alt:sb.art_alt" />
+            </figure>
             <p class="card-tag" data-i18n="sb.tag">Strategic intermediation</p>
             <h3>ShadowBridge</h3>
             <p data-i18n="sb.text">Discreet, personal intermediation for companies and investors pursuing significant opportunities: market entry, sourcing, distribution, investment partnerships and consortium building. SB EXCLUSIVE is reserved for large, individually negotiated transactions.</p>
@@ -168,9 +173,15 @@
               <li data-i18n="sb.p2">Partner matching and consortium building</li>
               <li data-i18n="sb.p3">Individual terms for high-value transactions</li>
             </ul>
-            <a class="button button-dark" data-contact="shadowbridge" aria-disabled="true"><span data-i18n="cta.shadowbridge">Explore ShadowBridge</span></a>
+            <button class="button button-dark" type="button" data-review-open aria-haspopup="dialog" aria-controls="review-dialog"><span data-i18n="cta.review">Beyond the public market</span></button>
+            <p class="card-note" data-i18n="sb.review_note">Requires private review. Every request is assessed individually.</p>
           </article>
-          <article class="card">
+          <article class="card card-b2b">
+            <figure class="card-art">
+              <img src="assets/img/b2b-logistics-800.webp" srcset="assets/img/b2b-logistics-800.webp 800w, assets/img/b2b-logistics-1169.webp 1169w"
+                sizes="(min-width: 760px) 560px, 92vw" width="800" height="402" loading="lazy" decoding="async"
+                alt="ShadowBridge B2B: a container ship, a bridge with a train and a truck, an aircraft and a world map with golden routes" data-i18n-attr="alt:b2b.art_alt" />
+            </figure>
             <p class="card-tag" data-i18n="b2b.tag">B2B marketplace</p>
             <h3>ShadowBridge B2B Market</h3>
             <p data-i18n="b2b.text">An online marketplace where companies publish offers to buy or sell goods and connect with relevant counterparties. Offers are reviewed before publication, and conversations stay private between the parties.</p>
@@ -230,6 +241,19 @@
       <p class="qr-demo" data-qr-demo hidden data-i18n="partners.qr_demo">Preview: demonstration link. The approved individual link replaces it.</p>
     </dialog>
 
+    <!-- The same two-step private review path as "Beyond the public market" on the B2B Market (assets/js/review.js). -->
+    <dialog class="review-dialog" id="review-dialog" data-review-dialog aria-labelledby="review-dialog-title">
+      <div class="review-step" data-step="info">
+        <h2 id="review-dialog-title" tabindex="-1" data-i18n="review.title">Beyond the public market</h2>
+        <p data-i18n="review.text">Some opportunities require a more selective and discreet process. For selected partners, ShadowBridge may provide private commercial introductions, targeted sourcing and support for higher-value opportunities. Every request is assessed individually.</p>
+        <p class="review-disclaimer" data-i18n="review.disclaimer">Submitting a request does not guarantee acceptance or access to private services.</p>
+        <div class="review-actions">
+          <button class="button button-dark" type="button" data-review="request" data-i18n="review.request">Request private review</button>
+          <button class="button button-outline" type="button" data-review="close" data-i18n="review.close">Close</button>
+        </div>
+      </div>
+    </dialog>
+
     <section class="section contact" id="contact" aria-labelledby="contact-title">
       <div class="shell split">
         <div class="section-head">
@@ -246,19 +270,12 @@
               <span class="contact-detail" data-contact-detail></span>
             </a>
           </li>
-          <li>
+          <li hidden>
             <a class="contact-link" data-contact="whatsapp" aria-disabled="true">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.9L3.5 20.5l4.2-1.1A8.5 8.5 0 1 0 12 3.5Z"/><path d="M9 8.6c.2-.4.5-.4.8-.4h.5c.2 0 .4 0 .5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.2-.1.4 0 .5a6 6 0 0 0 2.6 2.4c.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.3.3.5 0 .7-.6 1.7-1.6 1.8-1.3.1-3.2-.4-5-2.2-1.7-1.7-2.4-3.5-2.3-4.6 0-.4.3-.9.4-1.2Z"/></svg>
               <span class="contact-name">WhatsApp Business</span>
               <span class="contact-detail" data-contact-detail></span>
             </a>
-          </li>
-          <li>
-            <button class="contact-link" type="button" data-session aria-disabled="true">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2"/></svg>
-              <span class="contact-name">Session</span>
-              <span class="contact-detail" data-contact-detail></span>
-            </button>
           </li>
         </ul>
       </div>
@@ -272,7 +289,7 @@
         <p data-i18n="footer.tagline">International business gateway to ShadowBridge and the ShadowBridge B2B Market.</p>
       </div>
       <div class="footer-notes">
-        <p data-footer-privacy data-i18n="footer.privacy">Privacy: this website uses no cookies, analytics or third-party resources. Your language choice is stored only in your browser.</p>
+        <p data-footer-privacy data-i18n="footer.privacy">Privacy: this website uses no cookies, analytics or third-party resources.</p>
         <button type="button" class="link-button" data-consent-open hidden data-i18n="stats.settings">Statistics settings</button>
         <p data-i18n="footer.data">Statistics are aggregated figures; no individual catalogue records are published on this website.</p>
         <p>© <span data-year>2026</span> Entre Mundos</p>

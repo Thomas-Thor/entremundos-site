@@ -128,7 +128,7 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 48px; padding: .8rem 1.4rem; border-radius: 999px;
-  font-weight: 600; font-size: .95rem; text-decoration: none; cursor: pointer;
+  font-family: inherit; font-weight: 600; font-size: .95rem; text-decoration: none; cursor: pointer;
   border: 1px solid transparent; transition: background-color .2s, color .2s, border-color .2s, transform .2s;
 }
 .button:hover { transform: translateY(-1px); }
@@ -254,6 +254,43 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
 .card h3 { font-family: var(--serif); font-size: clamp(1.9rem, 3vw, 2.4rem); line-height: 1.1; }
 .card > p:not(.card-tag) { color: var(--muted); }
 .card-tag { font-size: .75rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--brass-text); }
+/* Platform artwork: the ShadowBridge globe with golden city connections, and the original B2B logistics artwork. */
+.card-art { margin: 0 0 .4rem; aspect-ratio: 2 / 1; border-radius: 12px; overflow: hidden; background: #f3efe6; border: 1px solid var(--line); }
+.card-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.card-art-dark { background: #05070a; }
+.card-art-dark img { object-fit: contain; }
+.card-note { font-size: .82rem; color: var(--muted); margin-top: -.4rem; }
+.button-outline { border-color: var(--line); color: var(--text); background: transparent; }
+.button-outline:hover { border-color: var(--brass); color: var(--brass-text); }
+
+/* Private review dialog (same steps and fields as on the B2B Market). */
+.review-dialog {
+  width: min(94vw, 620px); max-height: 92vh; padding: clamp(1.4rem, 4vw, 2.2rem); border-radius: 20px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--text);
+  box-shadow: 0 40px 90px -30px rgba(12, 19, 32, .55);
+}
+.review-dialog::backdrop { background: rgba(5, 8, 12, .6); }
+.review-step { display: grid; gap: 1rem; }
+.review-step h2 { font-family: var(--serif); font-size: clamp(1.8rem, 4vw, 2.3rem); line-height: 1.1; outline: none; }
+.review-step > p { color: var(--muted); }
+.review-disclaimer { font-size: .86rem; }
+.review-closed { padding: .8rem 1rem; border-radius: 12px; border: 1px dashed var(--brass); color: var(--brass-text) !important; font-size: .88rem; }
+.review-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: .4rem; }
+.review-actions .button-dark { margin-top: 0; }
+.review-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .85rem; min-width: 0; }
+.review-form label { display: grid; gap: .35rem; font-size: .9rem; font-weight: 600; }
+.review-form input:not([type="radio"]):not([type="checkbox"]), .review-form textarea {
+  width: 100%; font: inherit; font-weight: 400; padding: .65rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--text);
+}
+.review-form input:focus-visible, .review-form textarea:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.review-form small { font-size: .78rem; color: var(--muted); margin-top: -.5rem; }
+.review-form fieldset:disabled { opacity: .7; }
+.review-type { display: flex !important; flex-wrap: wrap; gap: .6rem 1.2rem !important; }
+.review-type legend { font-size: .9rem; font-weight: 600; margin-bottom: .4rem; }
+.review-choice { display: flex !important; align-items: center; gap: .5rem; font-weight: 400 !important; }
+.review-consent { align-items: flex-start !important; font-size: .84rem !important; }
+.review-optional { font-weight: 400; color: var(--muted); }
+.review-error { color: #9b2c2c; font-size: .9rem; }
 .ticks { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .55rem; }
 .ticks li { position: relative; padding-left: 1.6rem; }
 .ticks li::before {

@@ -1,7 +1,8 @@
 import { MAP_POINTS, MAP_SIZE } from "./map-points.js";
 import { encode as encodeQr } from "./vendor/uqr.js";
+import { initReview } from "./review.js";
 import {
-  checkMarkets, checkSiteStats, contactHref, httpsUrl, parseDay, partnerLink, partnerLive, sessionId, statsConfig, tierOf, withCampaign,
+  checkMarkets, checkSiteStats, contactHref, httpsUrl, parseDay, partnerLink, partnerLive, statsConfig, tierOf, withCampaign,
 } from "./rules.js";
 
 const LOCALE = "en"; // OWNER decision 09.12.2026: the site is in English only.
@@ -281,6 +282,9 @@ function renderContacts() {
       href = withCampaign(href, campaign);
     }
     const detail = link.querySelector("[data-contact-detail]");
+    // E-mail is the main contact; another channel (WhatsApp Business, deferred) appears only once it is configured.
+    const item = link.closest(".contact-list li");
+    if (item && channel !== "email") item.hidden = !href;
     if (href) {
       link.href = href;
       link.removeAttribute("aria-disabled");
@@ -298,48 +302,6 @@ function renderContacts() {
       if (detail) detail.textContent = t("contact.soon", "Available soon");
     }
   }
-  renderSession();
-}
-
-// Session has no web link: the button copies the configured Session ID.
-let sessionTimer = 0;
-function renderSession() {
-  const button = document.querySelector("[data-session]");
-  if (!button) return;
-  const id = sessionId(state.config?.contacts?.session);
-  const detail = button.querySelector("[data-contact-detail]");
-  button.dataset.sessionId = id || "";
-  if (id) {
-    button.removeAttribute("aria-disabled");
-    button.classList.remove("is-inactive");
-    button.setAttribute("aria-label", `Session. ${t("contact.session_copy", "Copy Session ID")}: ${id}`);
-    if (detail) detail.textContent = `${id.slice(0, 8)}…${id.slice(-6)}`;
-  } else {
-    button.setAttribute("aria-disabled", "true");
-    button.classList.add("is-inactive");
-    button.removeAttribute("aria-label");
-    if (detail) detail.textContent = t("contact.soon", "Available soon");
-  }
-}
-
-function initSession() {
-  const button = document.querySelector("[data-session]");
-  if (!button) return;
-  button.addEventListener("click", async () => {
-    const id = button.dataset.sessionId;
-    if (!id) return;
-    const detail = button.querySelector("[data-contact-detail]");
-    try {
-      await navigator.clipboard.writeText(id);
-      if (detail) detail.textContent = t("contact.session_copied", "Session ID copied");
-    } catch {
-      // Clipboard unavailable: show the full ID so it can be copied by hand.
-      if (detail) detail.textContent = id;
-      return;
-    }
-    clearTimeout(sessionTimer);
-    sessionTimer = setTimeout(renderSession, 2500);
-  });
 }
 
 // One promotion block per partner, in English. Shown only when the OWNER-approved promotion has at least one live
@@ -602,6 +564,9 @@ function observeImpressions(list) {
   }
 }
 
+// One event per destination, so each is counted separately: the B2B Market, ShadowBridge and the business e-mail.
+const CONTACT_EVENTS = { b2b: "b2b-visit", shadowbridge: "sb-visit", email: "email-contact", whatsapp: "whatsapp-contact" };
+
 function initClickTracking() {
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
@@ -618,8 +583,9 @@ function initClickTracking() {
       }
     } else if (link.matches("[data-qr-open]")) {
       trackPartner(link.dataset.partner, link.dataset.product, "click", "qr-panel");
-    } else if (link.dataset.contact) {
-      track("outbound-click", { target: link.dataset.contact, placement: link.closest("section[id]")?.id || "page" });
+      link.closest("dialog")?.close(); // the link opens in a new tab; the panel has done its job
+    } else if (CONTACT_EVENTS[link.dataset.contact]) {
+      track(CONTACT_EVENTS[link.dataset.contact], { placement: link.closest("section[id]")?.id || "page" });
     }
   });
 }
@@ -655,7 +621,6 @@ function initNavigation() {
 
 async function init() {
   initNavigation();
-  initSession();
   const [config, stats, markets] = await Promise.allSettled([getJson("config/site.json"), getJson("data/stats.json"), getJson("data/markets.json")]);
   state.config = config.status === "fulfilled" && config.value?.schemaVersion === 1 ? config.value : null;
   state.preview = state.config?.preview === true;
@@ -665,6 +630,7 @@ async function init() {
   initStats();
   initClickTracking();
   initQrPanel();
+  initReview({ config: state.config, track });
   if (state.stats) observeCounters();
   document.documentElement.classList.add("is-ready");
 }

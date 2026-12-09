@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkMarkets, checkSiteStats, contactHref, partnerLink, partnerLive, promoCopyProblem, statsConfig } from "../site/assets/js/rules.js";
+import { checkMarkets, checkSiteStats, contactHref, partnerLink, partnerLive, promoCopyProblem, reviewConfig, statsConfig } from "../site/assets/js/rules.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -137,12 +137,17 @@ export async function draftBrandFindings(config, siteDir) {
 /** With statistics enabled, the page CSP must allow the statistics origin for scripts and data. */
 export async function cspFindings(config) {
   const stats = statsConfig(config);
-  if (!stats) return [];
+  const review = reviewConfig(config);
+  if (!stats && !review) return [];
   const html = await readFile(join(ROOT, "site/index.html"), "utf8");
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? "";
   const directive = (name) => csp.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? "";
-  return ["script-src", "connect-src"].filter((name) => !directive(name).split(/\s+/).includes(stats.origin))
-    .map((name) => `CSP ${name} does not allow ${stats.origin}`);
+  const missing = (name, origin) => !directive(name).split(/\s+/).includes(origin);
+  return [
+    ...(stats ? ["script-src", "connect-src"].filter((name) => missing(name, stats.origin)).map((name) => `CSP ${name} does not allow ${stats.origin}`) : []),
+    // An open private review intake posts to the shared OWNER queue on the B2B Market: only that origin may be added.
+    ...(review && missing("connect-src", review.origin) ? [`CSP connect-src does not allow ${review.origin} (private review intake)`] : []),
+  ];
 }
 
 const PAGES_A = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"];
@@ -157,9 +162,8 @@ async function lookup(fn, name) {
 export const PUBLIC_FILES = [/^site\//, /^\.github\/workflows\/pages\.yml$/, /^tools\/publish-check\.mjs$/, /^\.gitignore$/];
 const PUBLIC_README = `# Entre Mundos | entremundos.my
 
-Published copy of the Entre Mundos website: a static site in English, Spanish,
-Portuguese (Brazil) and Polish, with no database, no cookies and no third-party
-requests.
+Published copy of the Entre Mundos website: a static site in English, with no
+database, no cookies and no third-party requests.
 
 This repository is written by an automated, approved publication step from a
 private source repository. Changes made here are overwritten; please do not open
