@@ -1,4 +1,5 @@
 import { MAP_POINTS, MAP_SIZE } from "./map-points.js";
+import { mountGlobe } from "./globe.js";
 import { encode as encodeQr } from "./vendor/uqr.js";
 import { initReview } from "./review.js";
 import {
@@ -84,16 +85,19 @@ async function loadStrings() {
 
 const numberFormat = () => new Intl.NumberFormat(LOCALE);
 
-function countUp(element, target) {
+// Counters grow slowly enough to be seen (OWNER 10.12.2026): about three and a half seconds, one after another.
+function countUp(element, target, delay = 0) {
   if (reduceMotion || state.counted) {
     element.textContent = numberFormat().format(target);
     return;
   }
-  const start = performance.now();
-  const duration = 1400;
+  element.textContent = numberFormat().format(0);
+  const start = performance.now() + delay;
+  const duration = 3600;
   const step = (now) => {
+    if (now < start) return requestAnimationFrame(step);
     const progress = Math.min(1, (now - start) / duration);
-    const eased = 1 - (1 - progress) ** 3;
+    const eased = 1 - (1 - progress) ** 4;
     element.textContent = numberFormat().format(Math.round(target * eased));
     if (progress < 1) requestAnimationFrame(step);
   };
@@ -156,9 +160,10 @@ function renderStats() {
 function observeCounters() {
   const body = document.querySelector("[data-stats]");
   const start = () => {
+    let order = 0;
     for (const element of body.querySelectorAll("[data-metric]")) {
       const value = state.stats?.[element.dataset.metric];
-      if (Number.isSafeInteger(value)) countUp(element, value);
+      if (Number.isSafeInteger(value)) countUp(element, value, 350 * order++);
     }
     state.counted = true;
   };
@@ -232,9 +237,11 @@ function renderMap() {
   for (const [offset, color] of [[0, "#f6ead0"], [0.5, "#d8b880"], [1, "#f6ead0"]]) gradient.append(svg("stop", { offset, "stop-color": color }));
   defs.append(gradient);
   const arcs = svg("g", { class: "arcs" });
+  const links = [];
   for (const [a, b] of TRUNKS) {
     if (!hubs[a] || !hubs[b]) continue;
     arcs.append(svg("path", { d: arcPath(hubs[a], hubs[b], 0.3), pathLength: 100, class: `arc arc-trunk tier-${Math.min(hubs[a].tier, hubs[b].tier)}` }));
+    links.push([hubs[a].label, hubs[b].label, true]);
   }
   // Each market joins the nearest stronger market of its region, so every region forms a tree around its hub.
   const ranked = [...nodes].sort(strongest);
@@ -244,6 +251,7 @@ function renderMap() {
     const target = stronger.reduce((best, other) =>
       (Math.hypot(other.x - node.x, other.y - node.y) < Math.hypot(best.x - node.x, best.y - node.y) ? other : best));
     arcs.append(svg("path", { d: arcPath(node, target, 0.22), pathLength: 100, class: `arc arc-spoke tier-${node.tier}` }));
+    links.push([node.label, target.label, false]);
   });
   const points = svg("g", { class: "nodes" });
   for (const node of [...nodes].sort((a, b) => a.tier - b.tier)) {
@@ -263,7 +271,43 @@ function renderMap() {
     text.textContent = regionName(node.iso, node.label);
     labels.append(text);
   }
+  // Arcs form one after another, slowly (OWNER 10.12.2026), once the map is in view.
+  [...arcs.children].forEach((arc, i) => { arc.style.animationDelay = `${(0.45 * i).toFixed(2)}s`; });
   overlay.replaceChildren(defs, arcs, points, labels);
+  observeWorld(overlay.closest(".world"));
+  state.globeNetwork = [nodes.map((node) => ({ label: node.label, tier: node.tier })), links];
+  state.globe?.setNetwork(...state.globeNetwork);
+}
+
+function observeWorld(world) {
+  if (!world || world.dataset.observed) return;
+  world.dataset.observed = "1";
+  if (!("IntersectionObserver" in window)) return world.classList.add("in-view");
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) { world.classList.add("in-view"); observer.disconnect(); }
+  }, { threshold: 0.2 });
+  observer.observe(world);
+}
+
+// Hero globe; the static artwork is loaded only where the globe cannot run.
+function initGlobe() {
+  const host = document.querySelector("[data-globe]");
+  if (!host) return;
+  try {
+    state.globe = mountGlobe(host, { reduceMotion });
+  } catch {
+    state.globe = null;
+  }
+  if (state.globe) {
+    host.classList.add("globe-on");
+    if (state.globeNetwork) state.globe.setNetwork(...state.globeNetwork);
+    return;
+  }
+  const img = host.querySelector("[data-globe-fallback]");
+  if (!img) return;
+  img.srcset = img.dataset.srcset;
+  img.src = img.dataset.src;
+  img.hidden = false;
 }
 
 // Key markets named on the map: [dx, dy, anchor] relative to the market point.
@@ -648,7 +692,10 @@ function initNavigation() {
 
 async function init() {
   initNavigation();
-  const [config, stats, markets] = await Promise.allSettled([getJson("config/site.json"), getJson("data/stats.json"), getJson("data/markets.json")]);
+  const loading = Promise.allSettled([getJson("config/site.json"), getJson("data/stats.json"), getJson("data/markets.json")]);
+  // The globe starts after the first paint (the text stays the largest paint); connections join when the aggregates arrive.
+  requestAnimationFrame(() => setTimeout(initGlobe, 0));
+  const [config, stats, markets] = await loading;
   state.config = config.status === "fulfilled" && config.value?.schemaVersion === 1 ? config.value : null;
   state.preview = state.config?.preview === true;
   state.stats = stats.status === "fulfilled" && !checkSiteStats(stats.value) ? stats.value : null;

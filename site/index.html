@@ -61,10 +61,17 @@
             </div>
             <p class="hero-tagline" data-i18n="hero.tagline">We move what others fear to touch.</p>
           </div>
-          <div class="hero-art">
-            <img src="assets/img/shadowbridge-globe-960.webp" srcset="assets/img/shadowbridge-globe-600.webp 600w, assets/img/shadowbridge-globe-960.webp 960w"
-              sizes="(min-width: 1000px) 46vw, 92vw" width="960" height="690" fetchpriority="high"
+          <!-- A slowly turning globe on a canvas (assets/js/globe.js); the static artwork stays for browsers without
+               script and for very weak devices, and is downloaded only then. -->
+          <div class="hero-art hero-globe" data-globe role="img"
+            aria-label="A globe slowly turning, with golden connections forming between the markets represented in the catalogue"
+            data-i18n-attr="aria-label:hero.globe_alt">
+            <img data-globe-fallback hidden data-src="assets/img/shadowbridge-globe-960.webp"
+              data-srcset="assets/img/shadowbridge-globe-600.webp 600w, assets/img/shadowbridge-globe-960.webp 960w"
+              sizes="(min-width: 1000px) 46vw, 92vw" width="960" height="690"
               alt="ShadowBridge: a globe crossed by a golden bridge and golden connection arcs between cities" data-i18n-attr="alt:hero.art_alt" />
+            <noscript><img src="assets/img/shadowbridge-globe-960.webp" width="960" height="690"
+              alt="ShadowBridge: a globe crossed by a golden bridge and golden connection arcs between cities" /></noscript>
           </div>
         </div>
         <figure class="world" aria-labelledby="map-caption">
