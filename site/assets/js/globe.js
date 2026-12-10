@@ -9,10 +9,10 @@ const DEG = Math.PI / 180;
 const GOLD = [216, 184, 128];
 const IVORY = [246, 234, 208];
 const ARC_POINTS = 72;
-const DRAW_MS = 3200; // an arc takes a little over three seconds to form
+const DRAW_MS = 2500; // an arc takes two and a half seconds to form (OWNER 10.12: slightly faster)
 const HOLD_MS = 9000;
 const FADE_MS = 2600;
-const LAUNCH_MS = 2100; // a new arc about every two seconds
+const LAUNCH_MS = 1600; // a new arc about every one and a half seconds
 const SPIN = 360 / 140; // degrees per second: one turn in about two and a half minutes
 const TILT = 16;
 
@@ -78,7 +78,8 @@ export function mountGlobe(host, { reduceMotion = false } = {}) {
   const bucketN = new Int32Array(buckets);
 
   let size = 0, dpr = 1, radius = 0, cx = 0, cy = 0, layerBack = null, layerFront = null;
-  let lon0 = -38, lat0 = TILT, velocity = 0, dragging = false, lastX = 0, lastY = 0;
+  // Opening view on the continents (OWNER 10.12): Europe and Africa in the middle, both Americas on the left.
+  let lon0 = -22, lat0 = TILT + 4, velocity = 0, dragging = false, lastX = 0, lastY = 0;
   let network = { hubs: [], links: [] }, queue = [], arcs = [], nextLaunch = 0, cursor = 0;
   let running = false, visible = true, raf = 0, last = 0, startedAt = 0;
 
@@ -210,8 +211,8 @@ export function mountGlobe(host, { reduceMotion = false } = {}) {
     let at = -1;
     if (grow < 1) at = end;
     else {
-      const travel = (age - DRAW_MS - 900) % 4200;
-      if (travel >= 0 && travel < 2400 && fade > 0.5) at = Math.round(ease(travel / 2400) * ARC_POINTS);
+      const travel = (age - DRAW_MS - 700) % 3300;
+      if (travel >= 0 && travel < 1800 && fade > 0.5) at = Math.round(ease(travel / 1800) * ARC_POINTS);
     }
     if (at >= 0) {
       project(pts[3 * at], pts[3 * at + 1], pts[3 * at + 2], q);
@@ -282,7 +283,10 @@ export function mountGlobe(host, { reduceMotion = false } = {}) {
       last = now;
       if (!dragging) {
         velocity *= 0.94;
-        lon0 -= (SPIN * dt) / 1000 + velocity;
+        // The open Pacific passes about twice as fast, so the continents stay in view longer.
+        const centre = ((lon0 % 360) + 540) % 360 - 180;
+        const pace = Math.abs(centre) > 125 ? 2.2 : 1;
+        lon0 -= (SPIN * pace * dt) / 1000 + velocity;
       }
       draw(now);
     }
