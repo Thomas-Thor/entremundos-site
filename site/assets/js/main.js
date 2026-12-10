@@ -330,6 +330,8 @@ function renderPartners() {
   }
   list.replaceChildren(...blocks);
   const visible = blocks.length > 0;
+  // A partner headline carries its own eyebrow; the generic section eyebrow would repeat it.
+  section.querySelector("[data-partners-eyebrow]").hidden = blocks.some((block) => block.querySelector(".promo-eyebrow"));
   section.hidden = !visible;
   section.querySelector("[data-preview-banner]").hidden = !(visible && state.preview);
   document.querySelector("[data-partners-link]").hidden = !visible;
@@ -341,6 +343,16 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+// A product icon (Revolut "R"), only a file under assets/partners/ with its declared size; otherwise the plain gold ring.
+function productIcon(partner, id) {
+  const icon = partner.brandAssets?.products?.[id];
+  if (!icon || !/^assets\/partners\/[a-z0-9-]+\.(svg|png|webp)$/.test(icon.src || "") ||
+    !Number.isInteger(icon.width) || !Number.isInteger(icon.height) || typeof icon.alt !== "string") return null;
+  const img = document.createElement("img");
+  Object.assign(img, { src: icon.src, width: icon.width, height: icon.height, alt: icon.alt, className: "product-icon", decoding: "async" });
+  return img;
 }
 
 // The partner's official logo, only as supplied (a file under assets/partners/), never redrawn or recoloured.
@@ -366,12 +378,17 @@ function promotionBlock(partner, copy, products, links, first, mode) {
   if (mode !== "demo") head.append(el("p", "ad-label", copy.label));
   const logo = partnerLogo(partner);
   if (logo) head.append(logo);
+  if (copy.eyebrow) {
+    head.classList.add("promo-head-centered");
+    head.append(el("p", "promo-eyebrow", copy.eyebrow));
+  }
   const title = el("h2", copy.title ? "promo-title" : "visually-hidden");
   if (first) title.id = "partners-title";
   if (copy.title) setRich(title, copy.title);
   else title.textContent = mode === "demo" ? partner.brand : `${copy.label}: ${partner.brand}`;
   head.append(title);
   if (copy.lead) head.append(el("p", "promo-lead", copy.lead));
+  if (copy.closing) head.append(el("p", "promo-closing", copy.closing));
   frame.append(head);
   const cards = el("div", "promo-products");
   products.forEach((id) => {
@@ -380,7 +397,10 @@ function promotionBlock(partner, copy, products, links, first, mode) {
     const card = el("section", "product-card");
     card.dataset.product = id;
     card.setAttribute("aria-label", product.title);
-    card.append(el("span", "product-ring"));
+    const ring = el("span", "product-ring");
+    const icon = productIcon(partner, id);
+    if (icon) { ring.classList.add("has-icon"); ring.append(icon); }
+    card.append(ring);
     if (product.tag) card.append(el("p", "card-tag", product.tag));
     card.append(el("h3", "product-name", product.title));
     if (product.text) card.append(el("p", "product-text", product.text));
