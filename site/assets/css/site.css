@@ -301,6 +301,9 @@ h1 em, h2 em { font-style: italic; color: var(--brass-text); }
 .review-consent { align-items: flex-start !important; font-size: .84rem !important; }
 .review-optional { font-weight: 400; color: var(--muted); }
 .review-error { color: #9b2c2c; font-size: .9rem; }
+.review-public { font-size: .86rem; margin-top: -.2rem; }
+.review-public a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.review-public a[href]:hover, .review-public a[href]:focus-visible { color: var(--brass-text); }
 .ticks { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .55rem; }
 .ticks li { position: relative; padding-left: 1.6rem; }
 .ticks li::before {

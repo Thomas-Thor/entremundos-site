@@ -656,7 +656,7 @@ function initClickTracking() {
       trackPartner(link.dataset.partner, link.dataset.product, "click", "qr-panel");
       link.closest("dialog")?.close(); // the link opens in a new tab; the panel has done its job
     } else if (CONTACT_EVENTS[link.dataset.contact]) {
-      track(CONTACT_EVENTS[link.dataset.contact], { placement: link.closest("section[id]")?.id || "page" });
+      track(CONTACT_EVENTS[link.dataset.contact], { placement: link.closest("section[id], dialog[id]")?.id || "page" });
     }
   });
 }

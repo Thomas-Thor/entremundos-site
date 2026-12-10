@@ -56,7 +56,7 @@
             <h1 id="hero-title" data-i18n-rich="hero.title">Connecting business <em>between worlds.</em></h1>
             <p class="lead" data-i18n="hero.lead">Entre Mundos is the international gateway to ShadowBridge: discreet strategic intermediation for significant transactions, and the ShadowBridge B2B Market for companies that buy and sell across borders.</p>
             <div class="actions">
-              <a class="button button-primary" data-contact="shadowbridge" aria-disabled="true"><span data-i18n="cta.shadowbridge">Explore ShadowBridge</span></a>
+              <button class="button button-primary" type="button" data-review-open aria-haspopup="dialog" aria-controls="review-dialog"><span data-i18n="cta.shadowbridge">Explore ShadowBridge</span></button>
               <a class="button button-ghost" data-contact="b2b" aria-disabled="true"><span data-i18n="cta.b2b">Visit the B2B Market</span></a>
             </div>
             <p class="hero-tagline" data-i18n="hero.tagline">We move what others fear to touch.</p>
@@ -248,7 +248,8 @@
       <p class="qr-demo" data-qr-demo hidden data-i18n="partners.qr_demo">Preview: demonstration link. The approved individual link replaces it.</p>
     </dialog>
 
-    <!-- The same two-step private review path as "Beyond the public market" on the B2B Market (assets/js/review.js). -->
+    <!-- The same two-step private review path as "Beyond the public market" on the B2B Market (assets/js/review.js). Both
+         ShadowBridge buttons open it; the public ShadowBridge website stays one discreet link inside. -->
     <dialog class="review-dialog" id="review-dialog" data-review-dialog aria-labelledby="review-dialog-title">
       <div class="review-step" data-step="info">
         <h2 id="review-dialog-title" tabindex="-1" data-i18n="review.title">Beyond the public market</h2>
@@ -258,6 +259,7 @@
           <button class="button button-dark" type="button" data-review="request" data-i18n="review.request">Request private review</button>
           <button class="button button-outline" type="button" data-review="close" data-i18n="review.close">Close</button>
         </div>
+        <p class="review-public"><a data-contact="shadowbridge" aria-disabled="true" data-i18n="review.public">Or visit the public ShadowBridge website</a></p>
       </div>
     </dialog>
 
