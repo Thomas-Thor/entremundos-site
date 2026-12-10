@@ -102,9 +102,9 @@
   ],
   "analytics": {
     "umami": {
-      "enabled": false,
+      "enabled": true,
       "src": "https://stats.shadow-bridge.eu/sb-stats.js",
-      "websiteId": "",
+      "websiteId": "95b4ed60-284c-48f9-b4cd-7ca5a0c1019b",
       "domains": [
         "entremundos.my",
         "www.entremundos.my"
