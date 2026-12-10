@@ -79,7 +79,7 @@ export function mountGlobe(host, { reduceMotion = false } = {}) {
 
   let size = 0, dpr = 1, radius = 0, cx = 0, cy = 0, layerBack = null, layerFront = null;
   // Opening view on the continents (OWNER 10.12): Europe and Africa in the middle, both Americas on the left.
-  let lon0 = -22, lat0 = TILT + 4, velocity = 0, dragging = false, lastX = 0, lastY = 0;
+  let lon0 = -42, lat0 = TILT + 6, velocity = 0, dragging = false, lastX = 0, lastY = 0;
   let network = { hubs: [], links: [] }, queue = [], arcs = [], nextLaunch = 0, cursor = 0;
   let running = false, visible = true, raf = 0, last = 0, startedAt = 0;
 
