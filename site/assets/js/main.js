@@ -389,7 +389,7 @@ function el(tag, className, text) {
   return node;
 }
 
-// A product icon (Revolut "R"), only a file under assets/partners/ with its declared size; otherwise the plain gold ring.
+// A product icon (the partner's own mark), only a file under assets/partners/ with its declared size; otherwise the plain gold ring.
 function productIcon(partner, id) {
   const icon = partner.brandAssets?.products?.[id];
   if (!icon || !/^assets\/partners\/[a-z0-9-]+\.(svg|png|webp)$/.test(icon.src || "") ||
