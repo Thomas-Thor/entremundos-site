@@ -229,10 +229,13 @@ export function statsConfig(config) {
 
 // Adds the configured UTM tags to outbound ShadowBridge/B2B links. An inbound campaign tag
 // (for example from an e-mail campaign) is passed on as utm_campaign when the config has none.
-// Private review intake (the same two-step path and form as on the B2B Market). Requests go to the one shared
-// ShadowBridge OWNER queue on the B2B Market; this site has no backend of its own. The form collects data only when
-// config.privateReview.intake is "open" with an https endpoint on the Market host and an approved privacy policy URL;
-// otherwise it stays a non-collecting preview, exactly like the Market while its intake is closed.
+// Private review (the same two-step path as on the B2B Market). Requests reach the one shared ShadowBridge OWNER
+// queue; this site has no backend of its own and stores nothing.
+// - Hand-off (config.privateReview.handoff, used when set): the primary action opens the ShadowBridge review page,
+//   which owns the form, consent, the privacy policy link and the open/closed state reported by its own server.
+// - Inline form (kept for a future cross-origin endpoint, used only without a hand-off): it collects data only when
+//   config.privateReview.intake is "open" with an https endpoint on the Market host and an approved privacy policy
+//   URL; otherwise it stays a non-collecting preview, exactly like the Market while its intake is closed.
 export const REVIEW_HOSTS = ["b2b.shadow-bridge.eu"];
 export const PRIVACY_HOSTS = ["entremundos.my", "shadow-bridge.eu", "b2b.shadow-bridge.eu"];
 export function reviewConfig(config) {
@@ -242,6 +245,15 @@ export function reviewConfig(config) {
   const privacy = httpsUrl(review.privacyUrl, PRIVACY_HOSTS);
   if (!endpoint || !/^\/api\//.test(endpoint.pathname) || endpoint.search || !privacy) return null;
   return { endpoint: endpoint.href, origin: endpoint.origin, privacyUrl: privacy.href };
+}
+
+// Only the exact ShadowBridge review page, tagged with this site as the source, is accepted for the hand-off.
+export const REVIEW_HANDOFF_HOSTS = ["shadow-bridge.eu"];
+export function reviewHandoff(config) {
+  const url = httpsUrl(config?.privateReview?.handoff, REVIEW_HANDOFF_HOSTS);
+  if (!url || url.port || url.hash || url.pathname !== "/review/") return null;
+  if ([...url.searchParams.keys()].join() !== "source" || url.searchParams.get("source") !== "entremundos") return null;
+  return url.href;
 }
 
 export function withCampaign(href, campaign, inbound = null) {

@@ -1,10 +1,14 @@
-// Private review: the same two-step path and form as "Beyond the public market" on the ShadowBridge B2B Market
-// (market/public/assets/selective.js, issue #13): step 1 explains the review, only its primary action opens step 2,
-// the request form with the Market's fields. Requests go to the one shared ShadowBridge OWNER queue on the Market,
-// tagged with this site as their source; this site has no backend and keeps no copy. While that intake is closed
-// (config.privateReview, see reviewConfig in rules.js) the form is a non-collecting preview: its fields are disabled
-// and nothing is sent or stored, exactly as on the Market.
-import { reviewConfig } from "./rules.js";
+// Private review: the same two-step path as "Beyond the public market" on the ShadowBridge B2B Market
+// (market/public/assets/selective.js, issue #13): step 1 explains the review, only its primary action continues.
+// Requests go to the one shared ShadowBridge OWNER queue, tagged with this site as their source; this site has no
+// backend and keeps no copy.
+// - Hand-off (config.privateReview.handoff, see reviewHandoff in rules.js): the primary action opens the ShadowBridge
+//   review page in a new tab. That page owns the form, consent and the privacy policy, and shows the true open/closed
+//   state reported by the ShadowBridge server, so nothing is collected here.
+// - Inline form (kept, used only without a hand-off): step 2 is the request form with the Market's fields. While that
+//   intake is closed (config.privateReview, see reviewConfig in rules.js) it is a non-collecting preview: its fields are
+//   disabled and nothing is sent or stored, exactly as on the Market.
+import { reviewConfig, reviewHandoff, withCampaign } from "./rules.js";
 
 export const REVIEW_SOURCE = "entremundos";
 export const REVIEW_FIELDS = ["name", "company", "country", "email", "website", "type", "opportunity", "volume", "support", "consent"];
@@ -60,7 +64,27 @@ export function initReview({ config, track }) {
   const openers = [...document.querySelectorAll("[data-review-open]")];
   if (!dialog || !openers.length || typeof dialog.showModal !== "function") return;
   const intake = reviewConfig(config);
-  const info = dialog.querySelector('[data-step="info"]').outerHTML;
+  const handoff = reviewHandoff(config);
+  const infoStep = dialog.querySelector('[data-step="info"]');
+  const request = infoStep.querySelector('[data-review="request"]');
+  if (handoff && request) {
+    // The primary action becomes a link to the ShadowBridge review page; the inline form stays unused in the code.
+    const link = document.createElement("a");
+    link.className = request.className;
+    if (request.dataset.i18n) link.dataset.i18n = request.dataset.i18n;
+    link.dataset.review = "handoff";
+    link.href = withCampaign(handoff, config?.campaign);
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = request.textContent;
+    const note = infoStep.querySelector("[data-review-handoff-note]");
+    if (note) {
+      note.hidden = false;
+      link.setAttribute("aria-describedby", note.id);
+    }
+    request.replaceWith(link);
+  }
+  const info = infoStep.outerHTML;
   let opener = null;
   const show = (step) => {
     dialog.querySelector(".review-step").outerHTML = step === "info" ? info : step === "done" ? doneStep() : formStep(intake);
@@ -79,6 +103,10 @@ export function initReview({ config, track }) {
     if (event.target === dialog) { dialog.close(); return; } // backdrop
     const action = event.target.closest("[data-review]")?.dataset.review;
     if (action === "close") dialog.close();
+    if (action === "handoff") {
+      track("sb-review-form", { intake: "handoff" });
+      dialog.close();
+    }
     if (action === "request") {
       show("request");
       track("sb-review-form", { intake: intake ? "open" : "closed" });

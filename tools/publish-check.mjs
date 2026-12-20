@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkMarkets, checkSiteStats, contactHref, partnerDemo, partnerDemoLink, partnerLink, partnerLive, promoCopyProblem, reviewConfig, statsConfig } from "../site/assets/js/rules.js";
+import { checkMarkets, checkSiteStats, contactHref, partnerDemo, partnerDemoLink, partnerLink, partnerLive, promoCopyProblem, reviewConfig, reviewHandoff, statsConfig } from "../site/assets/js/rules.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -110,6 +110,10 @@ export function checkConfig(config) {
     }
   }
   if (config.preview === true) problems.push("config.preview must never be published");
+  const handoff = config.privateReview?.handoff;
+  if (handoff !== undefined && handoff !== "" && !reviewHandoff(config)) {
+    problems.push("privateReview.handoff must be exactly https://shadow-bridge.eu/review/?source=entremundos (or empty)");
+  }
   const email = config.contacts?.email;
   if (email?.enabled && !contactHref("email", email)) problems.push("e-mail contact is enabled with an invalid address");
   return problems;
