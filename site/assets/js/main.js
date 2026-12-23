@@ -534,14 +534,53 @@ function initQrPanel() {
 }
 
 // ---- Statistics (existing self-hosted Umami, only after the visitor allows it) ----
+// This site sends its own events to the official Umami interface POST /api/send on the statistics host. The tracker
+// script served there (sb-stats.js) is limited to the B2B Market and records nothing on other sites.
+// Sent only after consent and only on the configured domains: the path with campaign tags (utm_*) and nothing else from
+// the address, the referring site without its path, language and screen size. No cookie and no identifier; Umami applies
+// its own bot check, and the statistics host drops requests with Do Not Track or Global Privacy Control.
 
 const STATS_KEY = "em-stats";
-const analytics = { config: null, on: false, queue: [], seen: new Set(), observer: null, script: null };
+const CAMPAIGN_TAGS = /^utm_(?:source|medium|campaign|content|term)$/;
+const analytics = { config: null, on: false, seen: new Set(), observer: null };
 
+function statsEvent(name, data) {
+  const tags = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(location.search)) {
+    if (CAMPAIGN_TAGS.test(key) && value.length <= 100) tags.append(key, value);
+  }
+  let referrer = "";
+  try {
+    const from = new URL(document.referrer);
+    if (/^https?:$/.test(from.protocol) && from.hostname !== location.hostname && !from.username && !from.password) referrer = `${from.protocol}//${from.hostname}/`;
+  } catch {
+    // No referring site.
+  }
+  const query = tags.toString();
+  const payload = {
+    website: analytics.config.websiteId,
+    hostname: location.hostname,
+    url: location.pathname + (query ? `?${query}` : ""),
+    referrer,
+    language: /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/.test(navigator.language || "") ? navigator.language : "",
+    screen: window.screen?.width ? `${Math.round(window.screen.width)}x${Math.round(window.screen.height)}` : "",
+    title: "",
+  };
+  if (name) {
+    payload.name = name;
+    if (data) payload.data = data;
+  }
+  return { type: "event", payload };
+}
+
+// A page view without a name, an event with one.
 function track(name, data) {
   if (!analytics.on) return;
-  if (typeof window.umami?.track === "function") window.umami.track(name, data);
-  else if (analytics.queue.length < 50) analytics.queue.push([name, data]);
+  if (analytics.config.domains.length && !analytics.config.domains.includes(location.hostname)) return;
+  fetch(`${analytics.config.origin}/api/send`, {
+    method: "POST", keepalive: true, credentials: "omit", mode: "cors", cache: "no-store", referrerPolicy: "no-referrer",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(statsEvent(name, data)),
+  }).catch(() => {});
 }
 
 // Separate counters per product: partner-<product>-click (the link was opened) and partner-<product>-qr
@@ -550,23 +589,10 @@ function trackPartner(partner, product, action, mode) {
   track(`partner-${product}-${action}`, { partner, product, placement: "entremundos", ...(mode ? { mode } : {}) });
 }
 
-function loadTracker() {
+function startStats() {
   if (analytics.on || !analytics.config) return;
   analytics.on = true;
-  const script = document.createElement("script");
-  script.defer = true;
-  script.src = analytics.config.src;
-  script.dataset.websiteId = analytics.config.websiteId;
-  if (analytics.config.domains.length) script.dataset.domains = analytics.config.domains.join(",");
-  script.dataset.doNotTrack = "true";
-  script.dataset.sbConsent = "yes";
-  if (state.config.analytics.umami.approvedPaid === true) script.dataset.approvedPaid = "yes";
-  if (state.config.analytics.umami.approvedAffiliate === true) script.dataset.approvedAffiliate = "yes";
-  analytics.script = script;
-  script.addEventListener("load", () => {
-    for (const [name, data] of analytics.queue.splice(0)) window.umami?.track?.(name, data);
-  });
-  document.head.append(script);
+  track();
   observeImpressions(document.querySelector("[data-partner-list]"));
 }
 
@@ -585,11 +611,9 @@ function setChoice(choice) {
     // Without storage the choice applies to this page view only.
   }
   document.querySelector("[data-consent]").hidden = true;
-  if (choice === "yes") loadTracker();
+  if (choice === "yes") startStats();
   else if (analytics.on) {
     analytics.on = false;
-    if (analytics.script) analytics.script.dataset.sbConsent = "no";
-    analytics.queue.length = 0;
     analytics.observer?.disconnect();
     window.location.reload();
   }
@@ -612,7 +636,7 @@ function initStats() {
     bar.querySelector("[data-consent-choice]").focus();
   });
   const choice = storedChoice();
-  if (choice === "yes") loadTracker();
+  if (choice === "yes") startStats();
   else if (choice !== "no") bar.hidden = false;
 }
 
